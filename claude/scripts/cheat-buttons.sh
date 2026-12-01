@@ -6,6 +6,7 @@
 # The ts lines use the same limits as parseButtons: trimmed text, a label of 16 characters, a hint of 120, at most 8 buttons.
 # prefs-sync.sh writes the copies from ~/.claude/cheat-buttons.json; tests/cheat-buttons.sh checks that they agree.
 set -euo pipefail
+jq() { command jq "$@" | tr -d '\r'; }   # jq on Windows writes CRLF; the repo files have LF
 case "${1:-}" in
   json)
     jq -r '"{\n  \"buttons\": [\n"
