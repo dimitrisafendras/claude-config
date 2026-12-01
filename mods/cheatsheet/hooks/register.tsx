@@ -24,14 +24,18 @@ async function sheetUrl($: EngineInterface): Promise<string> {
 const buttons = atom({ plugin: 'cheatsheet', key: 'buttons' } as const, [] as CheatButton[])
 const isHidden = atom({ plugin: 'cheatsheet', key: 'isHidden' } as const, false)
 
-/** Buttons when ~/.claude/cheat-buttons.json is missing. A button fills the prompt: the person presses Enter. */
+/** Buttons when ~/.claude/cheat-buttons.json is missing: the same row as cheat-buttons.example.json.
+ * prefs-sync.sh writes the lines between the markers from your live row. Do not edit them by hand. */
 export const DEFAULT_BUTTONS: CheatButton[] = [
-  { label: 'day', command: '/start-work', isSend: false },
-  { label: 'PRs', command: '/pr-sweep', isSend: false },
-  { label: 'monitor', command: '/monitor', isSend: true },
-  { label: 'deploy', command: '/deploy', isSend: false },
-  { label: 'audit', command: '/setup-audit', isSend: false },
-  { label: 'clean', command: '/cleanup', isSend: false },
+  // cheat-buttons:begin
+  { label: 'chrome', command: '/start-browser', isSend: true, hint: 'Start a Chrome session that Claude can drive: check the bridge and open one new tab.' },
+  { label: 'paralel', command: '/paralel', isSend: true, hint: 'Run work in parallel: one session per ticket, each reviewed.' },
+  { label: 'monitor', command: '/monitor', isSend: true, hint: 'Read-only status: sessions, open PRs and deploys.' },
+  { label: 'clean', command: '/cleanup', isSend: true, hint: 'Remove dead worktrees and finished sessions. Unpushed work stays.' },
+  { label: 'ship', command: '/ship', isSend: false, hint: 'Commit, push and open the PR, then hand it to ci-watch. Never merges. Add a hint or --dry-run before you send.' },
+  { label: 'merge', command: '/merge-when-green', isSend: true, hint: 'Merge a PR when CI is green. Stops on red CI, conflicts, drafts or requested changes.' },
+  { label: 'flow', command: '/flow', isSend: true, hint: 'Open the Workflow pane: runs, steps, run graph and tools.' },
+  // cheat-buttons:end
 ]
 
 /** Reads { "buttons": [{ "label", "command", "send"?, "hint"? }] }. A bad entry is dropped; at most 8 buttons. A hint (at most 120 characters) shows on hover. */

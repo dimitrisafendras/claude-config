@@ -85,7 +85,10 @@ test('parseButtons keeps good entries and drops bad ones', () => {
     { label: 'merge', command: '/merge-when-green', hint: '  Merge when CI is green.  ' },
   ] }))).toEqual([{ label: 'merge', command: '/merge-when-green', isSend: false, hint: 'Merge when CI is green.' }])
   expect(parseButtons('not json')).toBeUndefined()
-  expect(DEFAULT_BUTTONS.filter(b => b.isSend).map(b => b.command)).toEqual(['/monitor'])
+  // The defaults pass the same parser as the file (tests/cheat-buttons.sh checks them against cheat-buttons.example.json).
+  const asFile = { buttons: DEFAULT_BUTTONS.map(b => ({ label: b.label, command: b.command, send: b.isSend, hint: b.hint })) }
+  expect(DEFAULT_BUTTONS.length).toBeGreaterThan(0)
+  expect(parseButtons(JSON.stringify(asFile))).toEqual(DEFAULT_BUTTONS)
 })
 
 test('the band draws one button for each command and hides', async ($, on) => {
@@ -93,13 +96,13 @@ test('the band draws one button for each command and hides', async ($, on) => {
   await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
-    expect((await ui.find({ type: 'Button', text: /day/ }))?.text).toContain('day')
+    expect((await ui.find({ type: 'Button', text: /monitor/ }))?.text).toContain('monitor')
     expect(await ui.find({ type: 'Button', text: /hide/ })).toBeDefined()
     await ui.unmount()
   }
   expect(await cmd($, 'hide')).toContain('hidden')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal', })
-  expect(await ui.find({ type: 'Button', text: /day/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /monitor/ })).toBeUndefined()
   await ui.unmount()
   expect(await cmd($, 'show')).toContain('shown')
 })

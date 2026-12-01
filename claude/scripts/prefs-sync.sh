@@ -9,6 +9,9 @@
 #   settings.json   a fixed list of keys -> claude/settings.json. The permissions and the plugins of the profile's own
 #                   marketplace -> profiles/<profile>/settings.json (they can name company repos).
 #   copied files    cheat-buttons.json, projects.conf, work-monitor-url, cheat-sheet-url -> profiles/<profile>/
+#   button row      cheat-buttons.json (the quick skill bar) -> the repo defaults: mods/cheatsheet/cheat-buttons.example.json,
+#                   profiles/example/cheat-buttons.json and DEFAULT_BUTTONS in mods/cheatsheet/hooks/register.tsx.
+#                   This part needs no profile. Without a local cheat-buttons.json the defaults stay as they are.
 # What it never syncs: extraKnownMarketplaces and hooks (they hold paths of this computer), env (secrets), the
 # plugins of the claude-config marketplaces (install.sh --mods owns them), anything outside the list above.
 # Without a recorded profile (~/.claude/claude-config.profile) the profile parts are skipped and said so.
@@ -81,6 +84,27 @@ new_core | jq -S . > "$T/core"; jq -S . "$CORE" > "$T/core.old"
 if ! cmp -s "$T/core" "$T/core.old"; then
   note "changed: claude/settings.json ($(diff <(jq -c 'to_entries[]' "$T/core.old") <(jq -c 'to_entries[]' "$T/core") | grep -c '^[<>]') lines differ)"
   [ "$MODE" = apply ] && jq . "$T/core" > "$CORE.tmp" && mv "$CORE.tmp" "$CORE"
+fi
+
+# The button row: the repo defaults follow your live row, with or without a profile.
+HERE="${BASH_SOURCE[0]}"; [ -L "$HERE" ] && HERE="$(readlink "$HERE")"   # the script next to this one, also through the install link
+CB="$(dirname "$HERE")/cheat-buttons.sh"; MOD="$REPO/mods/cheatsheet"
+if [ -f "$D/cheat-buttons.json" ] && [ -f "$MOD/hooks/register.tsx" ]; then
+  if ! jq -e '.buttons | type == "array"' "$D/cheat-buttons.json" >/dev/null 2>&1; then
+    echo "skipped: $D/cheat-buttons.json has no \"buttons\" list, so the button row defaults stay as they are" >&2
+  else
+    bash "$CB" json < "$D/cheat-buttons.json" > "$T/cb.json"
+    put "$MOD/cheat-buttons.example.json" "$T/cb.json" "changed: mods/cheatsheet/cheat-buttons.example.json (the button row)"
+    put "$REPO/profiles/example/cheat-buttons.json" "$T/cb.json" "changed: profiles/example/cheat-buttons.json (the button row)"
+    bash "$CB" ts < "$D/cheat-buttons.json" > "$T/cb.ts"
+    if ! bash "$CB" block "$MOD/hooks/register.tsx" | cmp -s - "$T/cb.ts"; then
+      note "changed: mods/cheatsheet/hooks/register.tsx (DEFAULT_BUTTONS; bump the cheatsheet version in the PR)"
+      if [ "$MODE" = apply ]; then
+        awk -v f="$T/cb.ts" '/cheat-buttons:begin/ {print; while ((getline l < f) > 0) print l; skip=1; next}
+          /cheat-buttons:end/ {skip=0} !skip' "$MOD/hooks/register.tsx" > "$T/reg" && cp "$T/reg" "$MOD/hooks/register.tsx"
+      fi
+    fi
+  fi
 fi
 
 if [ -n "$PDIR" ]; then

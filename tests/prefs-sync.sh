@@ -5,7 +5,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 S="$ROOT/claude/scripts/prefs-sync.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 R="$T/repo"; H="$T/home"
-mkdir -p "$R/claude" "$R/profiles/acme" "$H"
+mkdir -p "$R/claude" "$R/profiles/acme" "$R/profiles/example" "$R/mods/cheatsheet/hooks" "$H"
+printf '%s\n' 'export const DEFAULT_BUTTONS = [' '  // cheat-buttons:begin' "  { label: 'old', command: '/old', isSend: false }," '  // cheat-buttons:end' ']' > "$R/mods/cheatsheet/hooks/register.tsx"
+echo '{"buttons":[]}' > "$R/mods/cheatsheet/cheat-buttons.example.json"
 git -C "$R" init -q -b main
 echo '{"theme":"auto","effortLevel":"low","enabledPlugins":{"a@official":true}}' > "$R/claude/settings.json"
 echo '{"permissions":{"allow":["Bash(old)"]}}' > "$R/profiles/acme/settings.json"
@@ -18,7 +20,7 @@ cat > "$H/settings.json" <<'JSON'
  "permissions":{"allow":["Bash(new)"]},
  "enabledPlugins":{"a@official":true,"b@official":false,"mod@claude-config":true,"co@claude-config-acme":true}}
 JSON
-echo '{"buttons":[{"label":"x","command":"/x"}]}' > "$H/cheat-buttons.json"
+echo '{"buttons":[{"label":"x","command":"/x","send":true}]}' > "$H/cheat-buttons.json"
 
 fail=0
 chk() { [ "$2" = "$3" ] || { echo "FAIL: $1: got '$2' expected '$3'"; fail=1; }; }
@@ -53,14 +55,23 @@ chk "plugins of others"   "$(jq -c '.enabledPlugins|keys' "$C")" '["a@official",
 chk "permissions to profile" "$(jq -r '.permissions.allow[0]' "$P")" "Bash(new)"
 chk "profile plugin to profile" "$(jq -c '.enabledPlugins|keys' "$P")" '["co@claude-config-acme"]'
 chk "buttons copied"      "$(jq -r '.buttons[0].label' "$T/wt/profiles/acme/cheat-buttons.json")" "x"
+chk "example row follows"  "$(jq -r '.buttons[0].label' "$T/wt/mods/cheatsheet/cheat-buttons.example.json")" "x"
+chk "example profile row"  "$(jq -r '.buttons[0].label' "$T/wt/profiles/example/cheat-buttons.json")" "x"
+chk "DEFAULT_BUTTONS"      "$(grep -c "label: 'x', command: '/x', isSend: true" "$T/wt/mods/cheatsheet/hooks/register.tsx")" "1"
+chk "old default gone"     "$(grep -c "'old'" "$T/wt/mods/cheatsheet/hooks/register.tsx")" "0"
+chk "markers kept"         "$(grep -c 'cheat-buttons:' "$T/wt/mods/cheatsheet/hooks/register.tsx")" "2"
 bash "$S" --check --repo "$T/wt" >/dev/null; chk "in sync after apply" "$?" "0"
 # one way: a change in the repo does not flow back
 jq '.effortLevel="high"' "$C" > "$C.t" && mv "$C.t" "$C"
 bash "$S" --apply --repo "$T/wt" >/dev/null 2>&1
 chk "local wins over the repo" "$(jq -r .effortLevel "$C")" "medium"
 chk "local file untouched" "$(jq -r .effortLevel "$H/settings.json")" "medium"
-# no profile: the profile parts are skipped
+# no profile: the profile parts are skipped, the button row still follows
 rm "$H/claude-config.profile"; rm "$P"
+echo '{"buttons":[{"label":"y","command":"/y"}]}' > "$H/cheat-buttons.json"
+bash "$S" --apply --repo "$T/wt" >/dev/null 2>&1
+chk "no profile: row follows" "$(jq -r '.buttons[0].label' "$T/wt/mods/cheatsheet/cheat-buttons.example.json")" "y"
+rm "$P" 2>/dev/null
 bash "$S" --check --repo "$T/wt" >/dev/null 2>&1; chk "no profile: no profile file made" "$([ -f "$P" ] && echo yes || echo no)" "no"
 [ "$fail" = 0 ] && echo "prefs-sync: all tests passed"
 exit "$fail"

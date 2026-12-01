@@ -1,6 +1,6 @@
 {
   "name": "cheatsheet",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Adds /cheat (a list of your skills from the live skill files, with the cheat sheet link) and a row of buttons above the prompt that fill or send your main commands.",
   "author": {
     "name": "claude-config"
