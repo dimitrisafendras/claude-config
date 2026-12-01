@@ -56,6 +56,7 @@ Check the lanes when a report arrives and when you are about to start something 
 A merged PR is not the end for work that users see.
 
 - **Lane with `env`** (web or mobile UI): after its PR merges (`ci-watch` starts this by itself), run the `deploy` skill for that PR, with the evidence attached to the ticket: wait for the staging deploy, test the PR's test plan in the app, and say how far it got. The ledger state goes `merged` to `verified`. The ticket moves to done only after `verified` (`keep-the-board-current.md`).
+- **Complex UX ticket** (size M or larger, a user journey of two or more screens or steps): the coordinator marks the lane `human-review` in the plan. After `verified`, a person does the journey on staging as the last audit. The ticket closes only after the person's "pass" (`lane-loop.md`, "Human review of a complex UX ticket").
 - **Lane with no `env`** (backend, infra): run `deploy status` for the PR. A failed deploy puts the lane back to `blocked` with the reason. It does not need a browser check unless the ticket asks for one.
 - **Docs, review and ticket-only lanes:** no deploy step. `merged` goes to `done`.
 - The coordinator runs this step, or gives it to the lane before the lane is archived. It needs one heavy slot only when it opens the app.
