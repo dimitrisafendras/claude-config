@@ -1,9 +1,11 @@
 {
   "buttons": [
-    { "label": "day", "command": "/start-work", "hint": "Start the working day: housekeeping, inbox and one plan." },
+    { "label": "chrome", "command": "/start-browser", "hint": "Start a Chrome session that Claude can drive: check the bridge and open one new tab.", "send": true },
+    { "label": "paralel", "command": "/paralel", "hint": "Run work in parallel: one session per ticket, each reviewed.", "send": true },
     { "label": "monitor", "command": "/monitor", "send": true, "hint": "Read-only status: sessions, open PRs and deploys." },
-    { "label": "ship", "command": "/ship", "hint": "Commit, push and open the PR, then hand it to ci-watch." },
-    { "label": "merge", "command": "/merge-when-green", "hint": "Merge a PR when CI is green." },
-    { "label": "clean", "command": "/cleanup", "hint": "Remove dead worktrees and finished sessions." }
+    { "label": "clean", "command": "/cleanup", "hint": "Remove dead worktrees and finished sessions. Unpushed work stays.", "send": true },
+    { "label": "ship", "command": "/ship", "hint": "Commit, push and open the PR, then hand it to ci-watch. Never merges. Add a hint or --dry-run before you send." },
+    { "label": "merge", "command": "/merge-when-green", "hint": "Merge a PR when CI is green. Stops on red CI, conflicts, drafts or requested changes.", "send": true },
+    { "label": "flow", "command": "/flow", "hint": "Open the Workflow pane: runs, steps, run graph and tools.", "send": true }
   ]
 }
