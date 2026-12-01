@@ -67,6 +67,7 @@ To run a loop once now, run `bash ~/.claude/autonomy.sh run <loop>` in a session
 - With no approval: merges on green where the merge policy permits (`~/.claude/merge-policy.json`, read by the `merge-policy` mod), a staging deploy and a staging verify.
 - Always manual, and shown only as decision records: a production release (a release tag), a message to other people, money, secrets, sign-ins and destructive data actions.
 - A ticket marked needs-you or blocked is never started by a loop.
+- A complex UX ticket (size M or larger, a user journey of two or more screens or steps) gets a human review on staging as its last audit. The loop merges and verifies it, then writes a decision record that never resolves by itself. The ticket closes only after the person's "pass".
 
 ## Decision records
 

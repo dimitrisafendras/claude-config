@@ -20,14 +20,27 @@ A ticket has one owner at a time, across all sessions of this computer (a mornin
 5. **Merge on green.** Run the `merge-when-green` rules. Run `gh pr merge` as one Bash call with only that command: `merge-policy` approves only the plain shape, and any other shape asks a person. In a company repo the merge runs with no approval when the repo merge policy (`merge-policy`) allows it. A refusal is final: `needs-you`.
 6. **Deploy check.** The `deploy` skill starts by itself when `ci-watch` sees the merge: wait for the staging deploy.
 7. **Verify on staging.** The `deploy` skill tests the PR test plan. Evidence goes on the ticket.
-8. **Close the ticket.** Only after `verified` (or `done` for a lane with no deploy).
-9. **Cleanup.** Run `cleanup` for this lane at once (its worktree and branch).
+8. **Human review** (only a lane that the plan marked `human-review`). The lane does not close the ticket. It writes one decision record and ends `needs-you` ("Human review of a complex UX ticket" below).
+9. **Close the ticket.** Only after `verified` (or `done` for a lane with no deploy). For a `human-review` lane, only after the person's "pass".
+10. **Cleanup.** Run `cleanup` for this lane at once (its worktree and branch).
+
+## Human review of a complex UX ticket
+
+The automatic staging verify tests the steps of the test plan. It does not tell if a journey of many steps feels correct to a person. Thus a complex UX ticket gets one human review as the last audit, after all automatic stages.
+
+- **Which tickets:** size M or larger, and the change touches a user journey of two or more screens or steps (a sign-up, an onboarding, a wizard, a connect flow). The coordinator decides this in the plan and marks the lane `human-review`. When the size or the number of steps is not clear, mark it.
+- **When:** after stage 7. The PR is merged and the automatic staging verify passed. The review is on staging, not before the merge.
+- **What the lane writes:** one decision record with `"reversible": false`, the options `["pass", "fail"]` and the default `"fail"`. The question names the journey, the staging URL and the steps to do. The row state is `needs-you` and `next` is "human review on staging". The verify evidence (screenshots) goes on the ticket first.
+- **The lane never passes it for the person.** No deadline resolves it, and a screenshot or a second agent review does not replace it.
+- **Pass:** the session that reads the answer does stages 9 and 10.
+- **Fail:** the person's findings become a new row in the same lane (the fix). The fix goes through all stages again, with the human review at the end.
+- The ticket is not closed, and the work is not put in a production release, before the pass.
 
 ## The end state
 
 Each lane ends in one of two states:
 
-- `done`: merged, verified, ticket closed, worktree removed.
+- `done`: merged, verified, ticket closed, worktree removed. A `human-review` lane is `done` only after the person's "pass".
 - `needs-you`: the loop cannot go on by itself. The lane writes one decision record (`SKILL.md`, "Decisions") and stops. It does not wait and does not ask the person in chat.
 
 ## The `next` field
@@ -46,9 +59,10 @@ The Steps tab of the `flow-view` pane puts each ticket on a way of 10 steps: pla
 | Merged, the deploy runs | `merged` | "deploy" |
 | Deploy done, the verify runs | `merged` | "verify" |
 | Verified, close and cleanup are next | `merged` | "close" |
+| Verified, a `human-review` lane waits for the person | `needs-you` | "human review" |
 
 A lane that started with no plan row (a manual `/paralel` or `/autonomy run lane <ticket>`) still shows in the tab: the tab reads `claims.sh list` and puts each claim with no row at the step Dispatch, with the note of the claim as its title. So always give `--note "<ticket title>"` with the claim. When the Work Monitor has a day for the project, also write a row for the ticket: only a row lets the tab show the steps after Dispatch.
 
 ## Where a person is still needed
 
-Never automatic, only a decision record: a production release (a release tag), any message to other people, money, secrets, sign-ins, destructive data actions, a rule of an ADR that the work would break, and a fourth CI failure.
+Never automatic, only a decision record: a production release (a release tag), any message to other people, money, secrets, sign-ins, destructive data actions, a rule of an ADR that the work would break, a fourth CI failure, and the human review of a complex UX ticket.

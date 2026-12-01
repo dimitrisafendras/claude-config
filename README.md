@@ -35,7 +35,7 @@ The setup runs four flows as loops with no person in them. Details: `docs/flows.
 - **One owner for each ticket:** a lane, a manual run and a morning loop all take a claim (`claims.sh claim <board>:<ticket> --owner <name>`) before they work on a ticket. A second session that asks for a held ticket is refused and names the holder. A claim ends after 4 hours with no heartbeat, so a dead session frees its ticket. Claims are local to this computer.
 - **Limits:** at most 3 automatic fix tries for each PR, then `needs-you` with a decision record. Each try reads the lessons file of the repo (`~/.claude/ci-lessons/<repo>.md`) first and adds one entry after it. Try 2 and 3 run in a fresh subagent. The tries stop early when the same checks stay red two times in a row. The ci-watch option `autoMergeSkip` names the repos that auto-merge leaves alone (default: none).
 - **Automatic in company repos:** merge on green under `merge-policy`, staging deploy, staging verify.
-- **Manual gates:** a production release (a release tag), messages to other people, money, secrets, sign-ins, destructive data actions. They appear only as decision records.
+- **Manual gates:** a production release (a release tag), messages to other people, money, secrets, sign-ins, destructive data actions, and the human review of a complex UX ticket (size M or larger, two or more steps) on staging before it closes. They appear only as decision records.
 
 ## Overview
 
