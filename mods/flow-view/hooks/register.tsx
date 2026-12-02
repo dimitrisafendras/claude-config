@@ -1227,6 +1227,9 @@ export function facts(tool: string, args: Record<string, unknown>): Fact[] {
     for (const m of args.command.matchAll(/\bgh[ \t]+pr[ \t]+merge[ \t]+(?:https?:\/\/\S+\/pull\/)?(\d{1,7})\b/g)) {
       out.push({ pr: Number(m[1]), state: 'merged' })
     }
+    for (const m of args.command.matchAll(/\bgh[ \t]+pr[ \t]+close[ \t]+(?:https?:\/\/\S+\/pull\/)?(\d{1,7})\b/g)) {
+      out.push({ pr: Number(m[1]), state: 'closed' })
+    }
   }
   if (/update_task$/.test(tool) && typeof args.task_id === 'string' && typeof args.status === 'string') {
     const state = BOARD_STATES[args.status.trim().toLowerCase()]
