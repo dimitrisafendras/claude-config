@@ -84,8 +84,9 @@ function world(on: On, opts: { now?: number; store?: Record<string, unknown> } =
   on('session.cwd', () => ({ value: '/repo' }))
   on('command.register', () => ({ value: { command: 'ci-watch' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__ci-watch__watch' } }))
-  on('ui.status', (_, e) => {
-    w.statuses.push(e.text)
+  // The line goes to a file for the status-pane mod, not to ui.status.
+  on('fs.write', (_, e) => {
+    if (e.path.split('\\').join('/').endsWith('/.claude/status-lines/ci-watch.txt')) w.statuses.push(e.text === '' ? undefined : e.text)
     return { value: undefined }
   })
   on('ui.toast', (_, e) => {

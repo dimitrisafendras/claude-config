@@ -25,8 +25,9 @@ function world(on: On, w: World) {
     notes.push(e.text)
     return { value: { isSent: true, channel: 'terminal_bell' } }
   })
-  on('ui.status', (_, e) => {
-    statuses.push(e.text)
+  // The line goes to a file for the status-pane mod, not to ui.status.
+  on('fs.write', (_, e) => {
+    if (e.path.split('\\').join('/').endsWith('/.claude/status-lines/connect-doctor.txt')) statuses.push(e.text === '' ? undefined : e.text)
     return { value: undefined }
   })
   on('session.usage', () => ({

@@ -1,0 +1,12 @@
+{
+  "name": "status-pane",
+  "version": "0.1.0",
+  "description": "Moves the status lines of ops-board, connect-doctor and ci-watch from under the prompt into a sidebar pane, so only automodel stays under the input.",
+  "author": {
+    "name": "claude-config"
+  },
+  "engines": {
+    "claude-code": ">=2.1.289"
+  },
+  "types": "./types/index.d.ts"
+}
