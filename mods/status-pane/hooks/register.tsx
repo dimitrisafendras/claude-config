@@ -40,7 +40,7 @@ async function refresh($: $T): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
-      await $.command.register({ name: 'status', description: 'Show the status lines of the mods in a sidebar pane' })
+      await $.command.register({ name: 'status-pane', description: 'Show the status lines of the mods in a sidebar pane' })
       void $.ui.open({ id: PANE, title: TITLE })
       void refresh($)
       $.clock.every(EVERY_MS, () => void refresh($))
@@ -50,7 +50,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'status' }, async $ => {
+  on('command.run', { command: 'status-pane' }, async $ => {
     try {
       const opened = await $.ui.open({ id: PANE, title: TITLE })
       await refresh($)
