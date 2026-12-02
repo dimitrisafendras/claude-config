@@ -49,6 +49,21 @@ import { autoMergeDecision, validateRules, type MergePr, type Method, type Polic
 
 type $T = EngineInterface
 
+/** The line goes to ~/.claude/status-lines/ci-watch.txt for the status-pane mod, not under the prompt. */
+async function lineOut($: $T, text: string | undefined): Promise<void> {
+  {
+    try {
+      const home = ((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').split('\\').join('/').replace(/[/]+$/, '')
+      if (!home) return
+      const dir = `${home}/.claude/status-lines`
+      await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5000 })
+      await $.fs.write(`${dir}/ci-watch.txt`, text ?? '')
+    } catch {
+      // A missing line is cosmetic.
+    }
+  }
+}
+
 // Set from the `fix_turns` and `loop` options when the module loads.
 let fixTurns = true
 let loopOn = true
@@ -427,7 +442,7 @@ async function prune($: $T) {
 async function showStatus($: $T) {
   const list = await entries($)
   if (list.length === 0) {
-    $.ui.status(undefined)
+    await lineOut($, undefined)
     return
   }
   const counts = new Map<string, number>()
@@ -436,7 +451,7 @@ async function showStatus($: $T) {
     if (v) counts.set(v, (counts.get(v) ?? 0) + 1)
   }
   if (counts.size === 0) {
-    $.ui.status(undefined)
+    await lineOut($, undefined)
     return
   }
   const order = ['red', 'conflict', 'pending', 'green', 'deploying', 'verifying']
@@ -448,7 +463,7 @@ async function showStatus($: $T) {
     .map(e => (e.merging ? `${label(e)} merging` : `${label(e)} held: ${(e.hold ?? '').slice(0, 60)}`))
   if (merges.length) text += ` · ${merges.join(' · ')}`
   if (intervalMs > BASE_MS) text += ` · rate-limited, next in ${Math.round(intervalMs / 60_000)}m`
-  $.ui.status(text)
+  await lineOut($, text)
 }
 
 // ---------- timer ----------

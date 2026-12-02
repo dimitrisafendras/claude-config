@@ -48,6 +48,21 @@ const board = atom({ plugin: 'ops-board', key: 'board' } as const, EMPTY, { shap
 
 type $T = EngineInterface
 
+/** The line goes to ~/.claude/status-lines/ops-board.txt for the status-pane mod, not under the prompt. */
+async function lineOut($: $T, text: string | undefined): Promise<void> {
+  {
+    try {
+      const home = ((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').split('\\').join('/').replace(/[/]+$/, '')
+      if (!home) return
+      const dir = `${home}/.claude/status-lines`
+      await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5000 })
+      await $.fs.write(`${dir}/ops-board.txt`, text ?? '')
+    } catch {
+      // A missing line is cosmetic.
+    }
+  }
+}
+
 // Module caches: lost on reload, rebuilt on the next refresh.
 let isPrRunning = false
 let lastStatus = ''
@@ -406,7 +421,7 @@ async function pushStatus($: $T): Promise<void> {
     const line = statusLine(await read($, board))
     if (line !== lastStatus) {
       lastStatus = line
-      $.ui.status(line)
+      await lineOut($, line)
     }
   } catch {
     // Kept as it was.

@@ -15,6 +15,21 @@ const seen = atom({ plugin: 'connect-doctor', key: 'seen' } as const, [], { shap
 
 type $T = EngineInterface
 
+/** The line goes to ~/.claude/status-lines/connect-doctor.txt for the status-pane mod, not under the prompt. */
+async function lineOut($: $T, text: string | undefined): Promise<void> {
+  {
+    try {
+      const home = ((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').split('\\').join('/').replace(/[/]+$/, '')
+      if (!home) return
+      const dir = `${home}/.claude/status-lines`
+      await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5000 })
+      await $.fs.write(`${dir}/connect-doctor.txt`, text ?? '')
+    } catch {
+      // A missing line is cosmetic.
+    }
+  }
+}
+
 // Module caches: rebuilt by the next check after a reload.
 let toolServer = new Map<string, string>()
 const triedAt = new Map<string, number>()
@@ -207,7 +222,7 @@ async function check($: $T, isAtStart: boolean): Promise<DoctorReport | undefine
   isChecking = true
   try {
     const r = await runCheck($)
-    $.ui.status(statusOf(r))
+    await lineOut($, statusOf(r))
     const message = messageOf(r)
     if (isAtStart && message !== undefined) {
       $.ui.toast(message, { timeoutMs: 10000 })
@@ -289,7 +304,7 @@ export const register: Register = on => {
       const hint = c.isConnected
         ? `connect-doctor reconnected ${server}; retry the call once.`
         : `connect-doctor: ${server} is not connected (${c.reason}: ${c.message}). Do not retry; ask the person to run /mcp${c.reason === 'auth' ? ' and sign in' : ''}.`
-      if (!c.isConnected) $.ui.status(`mcp ${server}: ${c.reason}`)
+      if (!c.isConnected) await lineOut($, `mcp ${server}: ${c.reason}`)
       return { ...ran, context: [...(ran.context ?? []), hint] }
     } catch {
       return ran

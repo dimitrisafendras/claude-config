@@ -1,6 +1,6 @@
 {
   "name": "connect-doctor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Checks MCP servers and gh auth at session start, connects held servers once, and says only what needs a sign-in. /doctor runs the check now.",
   "author": {
     "name": "claude-config"

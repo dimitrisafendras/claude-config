@@ -78,6 +78,11 @@
       "description": "/ship and the tool mcp__ship__ship commit the local diff with a generated message, push the branch, open or find its pull request (with the given title and body, or generated) and hand it to ci-watch. Never merges."
     },
     {
+      "name": "status-pane",
+      "source": "./mods/status-pane",
+      "description": "Moves the status lines of ops-board, connect-doctor and ci-watch from under the prompt into a sidebar pane, so only automodel stays under the input."
+    },
+    {
       "name": "skill-router",
       "source": "./mods/skill-router",
       "description": "Adds one context line that names the best matching personal skill for a typed prompt, found by trigger phrases or one small-model classify call."

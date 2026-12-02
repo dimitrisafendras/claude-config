@@ -1,6 +1,6 @@
 {
   "name": "ops-board",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "One answer to 'status?': a pane, /ops-status and a status line with agents, background tasks, your open PRs with CI verdicts, and lane health. A paralel lane that is silent or dead gets one check turn and one restart turn in its coordinator session, then a decision record in ~/.claude/autonomy/decisions.json; no turn while ~/.claude/autonomy.off exists.",
   "author": {
     "name": "claude-config"
