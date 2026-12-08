@@ -992,7 +992,7 @@ function frame(body: string, tall: number, units = W): Drawing {
 
 // ---------- the tickets: the plan of /start-work, read from its writes ----------
 // The coordinator writes the day, its rows and its sessions to the Work
-// Monitor with the ArtifactData tool. This mod reads those writes as they
+// Monitor with ArtifactData or the claude-artifacts db_write tool. This mod reads those writes as they
 // go by, and keeps a copy in its store for the panes of all sessions.
 
 /** The groups that start folded: the finished tickets and the finished sessions. The person looks at open work first. */
@@ -1042,9 +1042,31 @@ export function merge<T extends { id: string }>(list: T[], id: string, op: strin
 
 type Write = { op: string; collection: string; doc_id: string; data: Record<string, unknown> }
 
+/** True for a tool that writes to the Work Monitor: ArtifactData, or the db_write tool of the claude-artifacts server, whatever server prefix it has. */
+export function writesMonitor(tool: string): boolean {
+  return tool === 'ArtifactData' || tool.endsWith('claude-artifacts__db_write')
+}
+
+/**
+ * db_write sends `ops` of `{ op, path, data }`, where path is `<collection>/<doc id>`.
+ * Its `merge` keeps the other fields, as `update` of ArtifactData does.
+ */
+function fromOps(ops: unknown[]): unknown[] {
+  return ops.map(item => {
+    if (typeof item !== 'object' || item === null) return item
+    const o = item as Record<string, unknown>
+    if (typeof o.path !== 'string') return item
+    const cut = o.path.lastIndexOf('/')
+    if (cut <= 0) return item
+
+    return { op: o.op === 'merge' ? 'update' : o.op, collection: o.path.slice(0, cut), doc_id: o.path.slice(cut + 1), data: o.data }
+  })
+}
+
 async function toWrites($: EngineInterface, args: Record<string, unknown>): Promise<Write[]> {
-  const raw: unknown[] =
-    args.action === 'batch' && Array.isArray(args.writes)
+  const raw: unknown[] = Array.isArray(args.ops)
+    ? fromOps(args.ops)
+    : args.action === 'batch' && Array.isArray(args.writes)
       ? args.writes
       : args.action === 'set' || args.action === 'update' || args.action === 'delete'
         ? [{ op: args.action, collection: args.collection, doc_id: args.doc_id, data: args.data, file_path: args.file_path }]
@@ -2168,7 +2190,7 @@ export const register: Register = on => {
     } finally {
       const end = await $.clock.now()
       await update($, flow, f => finish(f, call.id, end, isError))
-      if (e.tool === 'ArtifactData' && !isError) {
+      if (writesMonitor(e.tool) && !isError) {
         try {
           await capture($, args)
         } catch {
