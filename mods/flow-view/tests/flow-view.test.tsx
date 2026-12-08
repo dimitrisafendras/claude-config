@@ -217,6 +217,36 @@ test('the plan of /start-work shows as tickets, and each card shows its facts wi
   await ui.unmount()
 })
 
+test('the plan also shows when the coordinator writes it with the claude-artifacts db_write tool', async ($, on) => {
+  const clock = world(on)
+  await $.session.start({ cwd: '/work/web-app', surface: 'desktop', isInteractive: true })
+  await $.tool.call({
+    tool: 'mcp__claude-artifacts__db_write',
+    slug: 'x',
+    ops: [
+      { op: 'set', path: 'days/2026-11-23', data: { phase: 'running', headline: 'One row today', needsYou: [] } },
+      { op: 'set', path: 'days/2026-11-23/rows/r01', data: { n: 1, title: 'Fix the cart total', repo: 'shop', surface: 'web', size: 'S', state: 'queued' } },
+      { op: 'set', path: 'days/2026-11-23/sessions/lane-web', data: { name: 'lane-web', kind: 'session', title: 'Lane web', state: 'running' } },
+      { op: 'set', path: 'notes/n1', data: { text: 'not a day' } },
+    ],
+  })
+  // merge keeps the fields that it does not name.
+  await $.tool.call({
+    tool: 'mcp__claude-artifacts__db_write',
+    slug: 'x',
+    ops: [{ op: 'merge', path: 'days/2026-11-23/rows/r01', ifVersion: 1, data: { state: 'review', prNumber: 9 } }],
+  })
+  await clock.advance(3000)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await drawn(ui)).toContain('2026-11-23')
+  expect((await ui.find({ key: 'ticket-r01' }))?.text).toMatch(/#1 Fix the cart total/)
+  expect(await ui.find({ type: 'Text', text: /review 3\/5/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /PR #9/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /shop · web · S/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('a card shows the next action of the loops, and the decisions card shows what waits for you', async ($, on) => {
   const clock = world(on)
   await $.session.start({ cwd: '/work/web-app', surface: 'desktop', isInteractive: true })
