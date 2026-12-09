@@ -1,6 +1,6 @@
 {
   "name": "ship",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "/ship and the tool mcp__ship__ship commit the local diff with a generated message, push the branch, open or find its pull request (with the given title and body, or generated) and hand it to ci-watch. Never merges.",
   "userConfig": {
     "auto_merge": {
@@ -12,6 +12,12 @@
         "off"
       ],
       "default": "off"
+    },
+    "co_author": {
+      "type": "string",
+      "title": "Co-author line",
+      "description": "The attribution trailer that ship adds to each commit, for example \"Co-Authored-By: <model name> <noreply@anthropic.com>\". Empty (the default): no trailer. Repo rules that forbid AI attribution still remove it.",
+      "default": ""
     }
   }
 }

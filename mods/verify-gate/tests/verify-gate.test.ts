@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, ToolCallArgs } from 'claude-code'
-import { failText, tail } from '../hooks/register'
+import { bashWrites, failText, tail } from '../hooks/register'
 
 // The test runtime has timers; the types of a hooks module do not name them.
 declare function setTimeout(run: (value?: unknown) => void, ms: number): unknown
@@ -149,6 +149,47 @@ test('/verify-gate off and clear stop the gate', async ($, on) => {
   await $.turn.complete(done('t2'))
   await new Promise(r => setTimeout(r, 5))
   expect(w.runs).toEqual([])
+})
+
+test('a Bash command that writes files runs the check; a read-only one does not', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__verify-gate__set', command: 'pnpm test' } as unknown as ToolCallArgs)
+  await $.tool.call({ tool: 'Bash', command: 'git status && grep -rn foo src 2>/dev/null' } as unknown as ToolCallArgs)
+  await $.turn.complete(done('t1'))
+  await new Promise(r => setTimeout(r, 5))
+  expect(w.runs).toEqual([])
+  await $.tool.call({ tool: 'Bash', command: "sed -i 's/a/b/' src/a.ts" } as unknown as ToolCallArgs)
+  await $.turn.complete(done('t2'))
+  await new Promise(r => setTimeout(r, 5))
+  expect(w.runs).toEqual([['bash', '-lc', 'pnpm test']])
+})
+
+test('bashWrites: redirects, sed -i, git apply, mv, cp, rm and tee count; reads do not', () => {
+  for (const c of [
+    'echo x > a.txt',
+    'cat a >> b.txt',
+    "sed -i 's/a/b/' f",
+    "sed -Ei 's/a/b/' f",
+    'git apply fix.diff',
+    'mv a b',
+    'cp a b',
+    'rm -f a',
+    'cat x | tee y',
+    'npx eslint --fix src',
+    "perl -pi -e 's/a/b/' f",
+  ])
+    expect(bashWrites(c)).toBe(true)
+  for (const c of [
+    'ls -la',
+    'git status',
+    'git log --oneline -5',
+    'grep -rn foo src 2>/dev/null',
+    'npm test 2>&1 | tail -20',
+    'cat a > /dev/null',
+    'node -e "[1].map(x => x)"',
+  ])
+    expect(bashWrites(c)).toBe(false)
 })
 
 test('the output tail is cut and the fail text forbids loosening the check', () => {

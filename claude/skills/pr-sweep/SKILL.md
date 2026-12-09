@@ -1,6 +1,6 @@
 ---
 name: pr-sweep
-description: Find the user's open PRs across all projects in `~/Projects`, classify each (red CI, conflict, changes requested, behind base, ready), fix them in priority order through the paralel rules, push, and report. Does not merge itself. Use for "/pr-sweep", "sweep my PRs", "fix my open PRs", "what is wrong with my PRs".
+description: Find the user's open PRs across all projects in `~/Projects`, classify each (red CI, conflict, changes requested, behind base, ready), fix them in priority order through the paralel rules, push, and hand each to ci-watch with auto-merge, so the merge-when-green rule merges it on green. Never merges by hand. Use for "/pr-sweep", "sweep my PRs", "fix my open PRs", "what is wrong with my PRs".
 argument-hint: "[repo or PR number] (optional, limits the sweep)"
 model: sonnet
 effort: medium
@@ -19,7 +19,7 @@ Get every open PR of the user to "ready". Fix what is fixable. Leave the merge t
 - One worktree per PR branch under `.claude/worktrees/`. Do not switch a main checkout's branch. Do not touch other worktrees.
 - Do not poll CI in a sleep loop. If the tool `mcp__ci-watch__watch` exists (load it with ToolSearch), give it the PR. If not, run `gh pr checks <n> --watch` once, in the background.
 - Do not skip hooks or CI, and do not edit tests only to make them pass.
-- Stop and ask on a doubt: a conflict that needs a design choice, a review comment that asks for a different approach, a failing test of unclear cause.
+- Stop only for a case of "Stop and ask" in `~/.claude/CLAUDE.md`, "Stop or decide": for example a conflict where two readings give different code, or a review comment that contradicts the ticket. Decide and record all else. A failing test of unclear cause gets the 3 fix tries for each PR first.
 
 ## Steps
 
@@ -37,4 +37,4 @@ Get every open PR of the user to "ready". Fix what is fixable. Leave the merge t
 
 ## Report
 
-A table: PR link, repo, class before, action taken, state now. Then the PRs that need the user (and why) and the PRs that went to the merge turn.
+A table: PR link, repo, class before, action taken, state now. Then the PRs that need the user (the case of "Stop and ask") and the PRs that went to the merge turn.

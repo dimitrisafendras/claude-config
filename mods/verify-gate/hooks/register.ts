@@ -7,7 +7,8 @@ import type { EngineInterface, Register } from 'claude-code'
 //      mcp__verify-gate__set, /verify-gate set <cmd>, or the file
 //      .claude/verify.sh after the person approves it with
 //      /verify-gate set file). With no check the mod does nothing.
-//   2. When a turn ends after the session edited files, the mod runs the check.
+//   2. When a turn ends after the session changed files (an edit tool, or a Bash
+//      command that writes files: see bashWrites), the mod runs the check.
 //   3. A passing check ends the matter. A failing check starts another turn
 //      ($.prompt.submit) with the tail of the output.
 //   4. After MAX_TRIES failures in a row the mod stops: it tells the model to
@@ -29,6 +30,24 @@ const TAIL_LINES = 40
 const TAIL_CHARS = 4000
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const FILE_CHECK = '.claude/verify.sh'
+
+// Bash commands that can change files. The list is short and errs to "yes": a false positive
+// only runs the check one more time, and a missed write lets a session finish unchecked.
+const BASH_WRITES = [
+  /\bsed\b[^|;&]*\s-[A-Za-z]*i/, // sed -i, sed -Ei
+  /\bperl\b[^|;&]*\s-[A-Za-z]*i/, // perl -pi -e
+  /\bgit\s+(apply|am|checkout|restore|reset|merge|pull|rebase|cherry-pick|revert|stash|mv|rm)\b/,
+  /(^|[\s;&|(])(mv|cp|rm|tee|touch|patch|truncate|dd|install)\s/,
+  /\s--(fix|write)\b/, // eslint --fix, prettier --write
+]
+
+/** True when a Bash command may write files: a redirect to a file, `sed -i`, `git apply`, `mv`, `cp`, `rm`, `tee`. */
+export function bashWrites(command: string): boolean {
+  // A redirect to /dev/null or to another stream changes no file.
+  const c = command.replace(/\d*>&\d+|&>>?\s*\/dev\/null|\d*>>?\s*\/dev\/null/g, ' ')
+  if (/>/.test(c.replace(/=>|->/g, ' '))) return true
+  return BASH_WRITES.some(r => r.test(c))
+}
 
 type Gate = { command: string; criteria?: string; fileText?: string }
 
@@ -175,6 +194,10 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     try {
       if (EDIT_TOOLS.has(String(e.tool))) dirty = true
+      if (String(e.tool) === 'Bash') {
+        const bash = e as unknown as Record<string, unknown>
+        if (typeof bash.command === 'string' && bashWrites(bash.command)) dirty = true
+      }
       if (String(e.tool) === TOOL) {
         const args = e as unknown as Record<string, unknown>
         const command = typeof args.command === 'string' ? args.command.trim() : ''
