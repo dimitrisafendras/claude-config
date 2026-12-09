@@ -15,7 +15,7 @@
 #   decision-added   decisions.sh add (it writes this event itself)
 #   decision-resolved  decisions.sh resolve (it writes this event itself)
 # Other names are written and kept; the report ignores them. A short alias is read too:
-#   pr-merged for merged, watch-start for watch-added, fix-tried for fix-try, rerun for flaky-rerun, held for hold.
+#   fix-try-started for fix-try (ci-watch writes this name), pr-merged for merged, watch-start for watch-added, fix-tried for fix-try, rerun for flaky-rerun, held for hold.
 # The append is atomic (lock folder, one write of one line). A bad line in the file is skipped by the report.
 # Open decision records are read from DECISIONS_FILE (default ~/.claude/autonomy/decisions.json).
 set -euo pipefail
@@ -47,7 +47,7 @@ def parse(t):
         return None
     return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
 NAME = re.compile(r'^[a-z0-9][a-z0-9._-]*$')
-ALIAS = {'pr-merged': 'merged', 'watch-start': 'watch-added', 'fix-tried': 'fix-try', 'rerun': 'flaky-rerun', 'held': 'hold'}
+ALIAS = {'fix-try-started': 'fix-try', 'pr-merged': 'merged', 'watch-start': 'watch-added', 'fix-tried': 'fix-try', 'rerun': 'flaky-rerun', 'held': 'hold'}
 
 if cmd == 'add':
     if len(args) < 2: die('usage: events.sh add <src> <event> [--repo R] [--pr N] [--ticket T] [--session S] [--detail JSON]')
@@ -118,9 +118,12 @@ elif cmd == 'report':
     holds = {}
     for e in inwin:
         if e['event'] == 'hold':
-            r = (e.get('detail') or {}).get('reason') if isinstance(e.get('detail'), dict) else None
-            r = str(r) if r else 'no reason given'
-            holds[r] = holds.get(r, 0) + 1
+            d = e.get('detail') if isinstance(e.get('detail'), dict) else {}
+            # ci-watch gives a list `reasons`; other writers give one `reason`.
+            rs = d.get('reasons') if isinstance(d.get('reasons'), list) and d.get('reasons') else [d.get('reason')]
+            for r in rs:
+                r = str(r) if r else 'no reason given'
+                holds[r] = holds.get(r, 0) + 1
     hours = []
     for k, e in merged.items():
         starts = [x['_t'] for x in events if x['event'] == 'watch-added' and key(x) == k and x['_t'] <= e['_t']]
