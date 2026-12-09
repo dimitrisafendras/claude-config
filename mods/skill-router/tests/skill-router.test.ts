@@ -30,7 +30,8 @@ function world(on: On, env: Record<string, string> = { HOME: '/home/me' }): Worl
     throw new Error('ENOENT')
   })
   on('fs.read', (_, e) => {
-    const m = /skills\/([^/]+)\/SKILL\.md$/.exec(e.path)
+    // The engine gives native paths: on Windows /home/me/x arrives as E:\home\me\x.
+    const m = /skills\/([^/]+)\/SKILL\.md$/.exec(e.path.replace(/\\/g, '/'))
     const body = m === null ? undefined : SKILLS[m[1] as string]
     if (body === undefined) throw new Error('ENOENT')
     return { value: body }

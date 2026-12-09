@@ -28,13 +28,15 @@ function world(on: On, env: Record<string, string> = { HOME: '/home/me' }): void
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('fs.list', () => ({ value: Object.keys(SKILLS).map(name => ({ name, kind: 'other' as const, size: 0, mtimeMs: 0, isLink: true })) }))
   on('fs.read', (_, e) => {
-    READS.push(e.path.replace(/\\/g, '/'))
-    if (e.path.endsWith('cheat-sheet-url')) return { value: 'https://example.test/sheet\n' }
-    if (e.path.endsWith('cheat-buttons.json')) {
+    // The engine gives native paths: on Windows /home/me/x arrives as E:\home\me\x.
+    const path = e.path.replace(/\\/g, '/')
+    READS.push(path)
+    if (path.endsWith('cheat-sheet-url')) return { value: 'https://example.test/sheet\n' }
+    if (path.endsWith('cheat-buttons.json')) {
       if (CONFIG === undefined) throw new Error('ENOENT')
       return { value: CONFIG }
     }
-    const m = /skills\/([^/]+)\/SKILL\.md$/.exec(e.path)
+    const m = /skills\/([^/]+)\/SKILL\.md$/.exec(path)
     const body = m === null ? undefined : SKILLS[m[1] as string]
     if (body === undefined) throw new Error('ENOENT')
     return { value: body }
