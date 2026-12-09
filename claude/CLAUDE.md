@@ -52,7 +52,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 
 ## What the mods enforce
 
-A mod in `mods/` can refuse a call, change a setting or start a turn on its own. Read its line before I call a tool broken. Never work around a refusal.
+A mod in `mods/` can refuse a call, change a setting or start a turn on its own. Read its line before you call a tool broken. Never work around a refusal.
 
 | Mod | What it does to you | What to do instead |
 |---|---|---|
@@ -62,7 +62,7 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 | repo-guard | Warns on an edit in a dirty main checkout, or on a branch over 20 commits behind. Refuses `git commit` on the default branch. Refuses a push of a `claude/` branch where the repo forbids it | Make a branch or worktree. Rebase. Rename the branch |
 | verify-gate | Runs the check after a turn that edits files. A failing check starts another turn (3 tries, then it stops) | Set the check first with `mcp__verify-gate__set`. Fix the code, not the check |
 | browser-keeper | Stops on a sign-in page. Adds a repair hint to a failed browser call. Tells you to stop after 3 equal failures | Ask me to sign in. Never type credentials |
-| skill-router | Adds one line that names the skill that matches my prompt | Load that skill with the Skill tool before I act |
+| skill-router | Adds one line that names the skill that matches my prompt | Load that skill with the Skill tool before you act |
 | ship | Refuses the default branch and files that look like secrets | `git switch -c <name>`. Move the secret out of the repo |
 | automodel | Sets the model and effort for each turn | Use `/model`. A model that I set stays |
 | fail-hints, session-relay, connect-doctor, context-keeper | Add one line: a repair hint, a message that was not delivered, an MCP server that needs a sign-in, the task state after a compaction | Read the line. Do not assume a message was read |
