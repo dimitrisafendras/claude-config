@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { OpsAgent, OpsBoard, OpsCi, OpsLane, OpsPr, OpsTask, OpsVerdict } from '../types'
-import { decisionOf, isCoordinator, isRecentLedger, laneHealth, laneLabel, lastActivity, nextStep, sessionOf, stepText, withDecision } from './lanes'
-import type { LaneMark, LaneSession, Ledger, LedgerLane } from './lanes'
+import { decisionArgs, decisionOf, isCoordinator, isRecentLedger, laneHealth, laneLabel, lastActivity, ledgerName, nextStep, sessionOf, stepText, upsertLane } from './lanes'
+import type { LanePatch, LaneMark, LaneSession, Ledger, LedgerLane } from './lanes'
 
 const PANE = 'ops-board'
 const TITLE = 'Ops board'
@@ -18,6 +18,7 @@ const BACKOFF_MAX_MS = 30 * 60 * 1000
 const LANES_EVERY_MS = 2 * 60 * 1000
 const DEFAULT_SILENT_MIN = 20
 const SESSIONS_SERVER = 'ccd_session_mgmt'
+const LANE_TOOL = 'mcp__ops-board__lane'
 
 const RATE_LIMIT = /rate limit|secondary rate|abuse detection|submitted too quickly/i
 const ENDED = new Set(['completed', 'failed', 'killed'])
@@ -305,22 +306,157 @@ async function idsOfThisSession($: $T): Promise<string[]> {
   return ids
 }
 
-/** Writes a file whole and moves it into place, so a reader never sees half a file. */
-async function writeAtomic($: $T, path: string, text: string): Promise<void> {
-  const tmp = `${path}.tmp.${await $.clock.now()}.${Math.floor(Math.random() * 1e6)}`
-  await $.fs.write(tmp, text)
-  const mv = await $.process.run(['mv', '-f', tmp, path], { timeoutMs: 5000 })
-  if (mv.exitCode !== 0) throw new Error(`mv failed: ${mv.stderr.trim().slice(0, 120)}`)
+/** One file command through bash: `script` is the bash text, `args` are $1, $2 ... (never part of the text). */
+const sh = ($: $T, script: string, ...args: string[]) =>
+  $.process.run(['bash', '-c', script, 'sh', ...args], { timeoutMs: 5000 })
+
+/** Adds one decision record with decisions.sh, the one writer of the decision file. Throws when the script fails. */
+async function writeDecision($: $T, home: string, l: LedgerLane, file: string, health: OpsLane['health'], now: number): Promise<string> {
+  const rec = decisionOf(l, file, health, now)
+  const r = await $.process.run(['bash', `${home}/.claude/decisions.sh`, ...decisionArgs(rec, 'ops-board')], { timeoutMs: 20000 })
+  if (r.exitCode !== 0) throw new Error(`decisions.sh failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim().slice(0, 120)}. Run install.sh in the main checkout.`)
+  return rec.id
 }
 
-async function writeDecision($: $T, home: string, l: LedgerLane, file: string, health: OpsLane['health'], now: number): Promise<string> {
-  const path = `${home}/.claude/autonomy/decisions.json`
-  const old = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
-  const rec = decisionOf(l, file, health, now)
-  const next = withDecision(old, rec)
-  if (next === undefined) throw new Error('~/.claude/autonomy/decisions.json is not a JSON array; it is left as it is')
-  await writeAtomic($, path, next)
-  return rec.id
+/** One event to the event file, with events.sh. Never throws: the event is a count for the report, not a gate. */
+async function addEvent($: $T, home: string, event: string, f: { repo?: string; ticket?: string; session?: string; detail?: Record<string, unknown> }): Promise<void> {
+  try {
+    const argv = ['bash', `${home}/.claude/events.sh`, 'add', 'ops-board', event]
+    if (f.repo) argv.push('--repo', f.repo)
+    if (f.ticket) argv.push('--ticket', f.ticket)
+    if (f.session) argv.push('--session', f.session)
+    if (f.detail) argv.push('--detail', JSON.stringify(f.detail))
+    await $.process.run(argv, { timeoutMs: 10000 })
+  } catch {
+    // No event; the lane work goes on.
+  }
+}
+
+const ticketOf = (l: LedgerLane): string | undefined => (l.items ?? []).find((x): x is string => typeof x === 'string' && /^[A-Z][A-Z0-9]*-\d+$/.test(x))
+
+// ---------- the lane tool ----------
+
+const TICKET_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
+
+/** Takes the lock folder of the ledger file; a lock older than 30 s is left by a dead writer and is removed. */
+async function lockLedger($: $T, path: string): Promise<boolean> {
+  for (let i = 0; i < 30; i++) {
+    const r = await sh($, 'mkdir "$1"', path)
+    if (r.exitCode === 0) return true
+    const st = await $.fs.stat(path).catch(() => undefined)
+    if (st !== undefined && (await $.clock.now()) - st.mtimeMs > 30_000) {
+      await sh($, 'rmdir "$1"', path)
+      continue
+    }
+    await $.clock.sleep(100)
+  }
+  return false
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
+
+/**
+ * `lane` tool: claim, update or release one ticket for one lane. It runs claims.sh (one owner for each ticket) and writes
+ * the lane's row in the paralel ledger ~/.claude/paralel/<repo>-<YYYY-MM-DD>.json, in one call, under a lock, so two lanes
+ * never lose each other's rows. A claim that another owner holds is refused and writes no row.
+ */
+async function laneTool($: $T, a: Record<string, unknown>): Promise<string> {
+  const action = str(a.action)
+  if (action !== 'claim' && action !== 'update' && action !== 'release') return 'lane: action must be claim, update or release.'
+  const ticket = str(a.ticket)
+  if (ticket === undefined || !TICKET_RE.test(ticket)) return 'lane: ticket is needed (letters, digits, . _ : -).'
+  const repo = str(a.repo)
+  if (repo === undefined) return 'lane: repo is needed (owner/name).'
+  const home = await homeOf($)
+  if (!home) return 'lane: HOME and USERPROFILE are not set.'
+  let session = str(a.session)
+  if (session === undefined) {
+    try {
+      session = await $.session.id()
+    } catch {
+      session = undefined
+    }
+  }
+  if (session === undefined) return 'lane: session is needed (the id of this session).'
+  const board = str(a.board) ?? (repo.split('/').pop() ?? repo)
+  const key = `${board}:${ticket}`
+  const claims = `${home}/.claude/claims.sh`
+  const ttl = typeof a.ttl_hours === 'number' && a.ttl_hours > 0 ? String(Math.floor(a.ttl_hours)) : undefined
+  const note = str(a.note)
+  const run = async (sub: string, withNote: boolean) => {
+    const argv = ['bash', claims, sub, key, '--owner', session as string]
+    if (sub !== 'release' && ttl !== undefined) argv.push('--ttl', ttl)
+    if (withNote && note !== undefined) argv.push('--note', note)
+    const r = await $.process.run(argv, { timeoutMs: 20000 })
+    return { code: r.exitCode, text: (r.stdout || r.stderr).trim().split('\n').pop() ?? '' }
+  }
+
+  // 1. The claim. Exit 1 of claims.sh is a real conflict: nothing is written. Any other failure is reported, and the row is written.
+  let claimText = ''
+  let claimWarn = ''
+  if (action === 'claim') {
+    const r = await run('claim', true)
+    if (r.code === 1) return `lane: refused. ${r.text}. Take another ticket.`
+    claimText = r.code === 0 ? r.text : ''
+    if (r.code !== 0) claimWarn = ` claims.sh failed (exit ${r.code}: ${r.text}); the claim is not taken.`
+  } else if (action === 'update') {
+    let r = await run('heartbeat', false)
+    if (r.code === 1) r = await run('claim', true) // no claim, or an expired one: take it, or learn who holds it
+    if (r.code === 1) return `lane: refused. ${r.text}. This lane does not hold ${key}.`
+    claimText = r.code === 0 ? r.text : ''
+    if (r.code !== 0) claimWarn = ` claims.sh failed (exit ${r.code}: ${r.text}); the claim is not renewed.`
+  } else {
+    const r = await run('release', false)
+    if (r.code === 1) return `lane: refused. ${r.text}. This lane does not hold ${key}.`
+    claimText = r.code === 0 ? r.text : ''
+    if (r.code !== 0) claimWarn = ` claims.sh failed (exit ${r.code}: ${r.text}); the claim is not released.`
+  }
+
+  // 2. The ledger row, in one write.
+  const now = await $.clock.now()
+  const nowIso = new Date(now).toISOString()
+  const dir = `${home}/.claude/paralel`
+  const file = ledgerName(repo, now)
+  const path = `${dir}/${file}`
+  const pr = a.pr === null ? null : typeof a.pr === 'number' ? a.pr : typeof a.pr === 'string' && /^\d+$/.test(a.pr) ? Number(a.pr) : undefined
+  const patch: LanePatch = { ticket, session }
+  const set = (k: 'lane' | 'name' | 'branch' | 'worktree', v: string | undefined) => {
+    if (v !== undefined) patch[k] = v
+  }
+  set('lane', str(a.lane))
+  set('name', str(a.name))
+  set('branch', str(a.branch))
+  set('worktree', str(a.worktree))
+  if (pr !== undefined) patch.pr = pr
+  if (note !== undefined) patch.note = note
+  patch.state = str(a.state) ?? (action === 'claim' ? 'running' : action === 'release' ? 'done' : undefined)
+  if (patch.state === undefined) delete patch.state
+  const made = await sh($, 'mkdir -p "$1"', dir)
+  if (made.exitCode !== 0) return `lane: cannot make ${dir}: ${made.stderr.trim().slice(0, 120)}.${claimWarn}`
+  const lockPath = `${path}.lock`
+  if (!(await lockLedger($, lockPath))) return `lane: the lock ${lockPath} stays busy; the ledger row is not written.${claimWarn}`
+  let row: LedgerLane | undefined
+  try {
+    let old: Ledger | undefined
+    if (await $.fs.exists(path)) {
+      try {
+        old = JSON.parse(String(await $.fs.read(path))) as Ledger
+      } catch {
+        return `lane: ${path} does not parse; it is left as it is.${claimWarn}`
+      }
+    }
+    const next = upsertLane(old, repo, patch, nowIso)
+    row = next.lanes?.find(l => (l.items ?? []).includes(ticket))
+    const tmp = `${path}.tmp.${now}.${Math.floor(Math.random() * 1e6)}`
+    await $.fs.write(tmp, JSON.stringify(next, null, 2) + '\n')
+    const mv = await sh($, 'mv -f "$1" "$2"', tmp, path)
+    if (mv.exitCode !== 0) return `lane: mv failed: ${mv.stderr.trim().slice(0, 120)}.${claimWarn}`
+  } finally {
+    await sh($, 'rmdir "$1"', lockPath).catch(() => undefined)
+  }
+  void addEvent($, home, `lane-${action}`, { repo, ticket, session, detail: { lane: row?.lane, state: row?.state, pr: row?.pr ?? null, branch: row?.branch } })
+  const verb = action === 'claim' ? 'claimed' : action === 'update' ? 'updated' : 'released'
+  return `lane ${row?.lane ?? '?'} of ${file}: ${verb} ${ticket}, state ${row?.state ?? '-'}${row?.pr ? `, PR ${row.pr}` : ''}.${claimText ? ` ${claimText}.` : ''}${claimWarn}`
 }
 
 async function refreshLanes($: $T): Promise<void> {
@@ -370,6 +506,7 @@ async function refreshLanes($: $T): Promise<void> {
             try {
               const id = await writeDecision($, home, l, file, health, now)
               await $.store.set(markKey, { ...mark, decidedAt: now })
+              void addEvent($, home, 'lane-decision', { repo: ledger.repo, ticket: ticketOf(l), detail: { lane: l.lane, health, id } })
               row.done = 'decision written'
               $.ui.toast(`ops-board: ${row.label} is still ${health} after one check and one restart. Decision record ${id} is in ~/.claude/autonomy/decisions.json.`)
             } catch (err) {
@@ -379,6 +516,7 @@ async function refreshLanes($: $T): Promise<void> {
             await $.store.set(markKey, step === 'check' ? { ...mark, checkAt: now } : { ...mark, restartAt: now })
             row.done = step === 'check' ? 'check asked' : 'restart asked'
             startedTurn = true
+            void addEvent($, home, step === 'check' ? 'lane-check' : 'lane-restart', { repo: ledger.repo, ticket: ticketOf(l), detail: { lane: l.lane, health, why } })
             await $.prompt.submit({ text: stepText(step, l, file, health, why) })
           }
         }
@@ -504,6 +642,34 @@ export const register: Register = (on, options) => {
       .catch(() => undefined)
     await $.command.register({ name: 'ops', description: 'Open the Ops board pane' }).catch(() => undefined)
     try {
+      await $.tool.register({
+        name: 'lane',
+        description:
+          'Claim, update or release one ticket for a paralel lane, and write the lane row in the ledger, in one call. It runs claims.sh (one owner for each ticket) and writes ~/.claude/paralel/<repo>-<YYYY-MM-DD>.json (ticket, repo, branch, session id, PR, state, updated time). `claim`: take the ticket and add the row (state running); refused, with the holder named and no row written, when another lane holds the ticket. `update`: renew the claim and change the row (state, PR, branch). `release`: free the claim and set the final state (default done; use blocked or stopped for a lane that did not finish). Call it at the start of a lane, at each state change, and at the end: ops-board reads this ledger to find silent and dead lanes.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['claim', 'update', 'release'], description: 'claim, update or release' },
+            ticket: { type: 'string', description: 'The ticket id, for example SN-7' },
+            repo: { type: 'string', description: 'owner/name of the repo; the ledger file is named after the name' },
+            board: { type: 'string', description: 'The board of the claim key <board>:<ticket>; default: the repo name' },
+            session: { type: 'string', description: 'The id of the lane session; default: this session' },
+            lane: { type: 'string', description: 'The lane letter for a new row; default: the first free letter' },
+            name: { type: 'string', description: 'The lane name, for example lane-a-web' },
+            branch: { type: 'string', description: 'The branch of the lane' },
+            worktree: { type: 'string', description: 'The worktree folder of the lane' },
+            pr: { type: ['number', 'null'], description: 'The PR number, or null for none' },
+            state: { type: 'string', description: 'running, review, ready, merged, verified, done, blocked, failed ...' },
+            note: { type: 'string', description: 'A short note for the claim and the row' },
+            ttl_hours: { type: 'number', description: 'Hours that the claim lasts without an update; default 4' },
+          },
+          required: ['action', 'ticket', 'repo'],
+        },
+      })
+    } catch {
+      // The tool is missing this session; the ledger can still be written by hand.
+    }
+    try {
       $.clock.every(AGENTS_EVERY_MS, () => {
         void refreshAgents($).then(() => pushStatus($))
       })
@@ -557,6 +723,16 @@ export const register: Register = (on, options) => {
       // The agent is still listed, without its model.
     }
     return ran
+  }).catch(($, e, next) => next(e))
+
+  // No tool.check hook: the tool changes only the claim folder and the ledger of the lanes. The tool name is compared as a string.
+  on('tool.call', async ($, e, next) => {
+    if (String(e.tool) !== LANE_TOOL) return next(e)
+    try {
+      return { result: await laneTool($, e as unknown as Record<string, unknown>) }
+    } catch (err) {
+      return { result: `lane failed: ${err instanceof Error ? err.message : String(err)}` }
+    }
   }).catch(($, e, next) => next(e))
 
   on('classic.Stop', async ($, e, next) => {

@@ -1,7 +1,7 @@
 {
   "name": "connect-doctor",
-  "version": "0.1.1",
-  "description": "Checks MCP servers and gh auth at session start, connects held servers once, and says only what needs a sign-in. /doctor runs the check now.",
+  "version": "0.2.0",
+  "description": "Checks MCP servers and gh auth at session start, connects held servers once, and says only what needs a sign-in. At session start it also compares what the repo provides (scripts, skills, routines, folders) with what is linked in ~/.claude, read only, and names the count and the fix (run install.sh in the main checkout) when an old install lacks something. /mcp-doctor runs the check now.",
   "author": {
     "name": "claude-config"
   },

@@ -94,10 +94,10 @@ if echo "$out" | grep 'claude-config.repo'; then echo "FAIL: drift reported for 
 
 # 9. A real install into an empty HOME, from a copy of the repo (a main checkout, not a worktree).
 # A stub "claude" on PATH takes the plugin commands, so nothing outside the temporary folder changes.
-# The install must record the repo, and a check right after it must find no drift.
+# The install must record the repo, make the folders and the links that the loops need, and a check right after it must find no drift.
 if [ -n "$LINKS" ]; then
   R="$T/repo"; H="$T/home9"; mkdir -p "$R" "$H/.claude" "$T/bin"
-  cp -R "$ROOT/install.sh" "$ROOT/claude" "$R/"
+  cp -R "$ROOT/install.sh" "$ROOT/claude" "$ROOT/routines" "$R/"
   git -C "$R" init -q -b main
   R="$(cd "$R" && pwd)"
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/claude"; chmod +x "$T/bin/claude"
@@ -105,8 +105,43 @@ if [ -n "$LINKS" ]; then
   [ "$rc" = 0 ] || { echo "FAIL: install gave exit $rc"; echo "$out" | tail -5; fail=1; }
   got=$( [ -f "$H/.claude/claude-config.repo" ] && cat "$H/.claude/claude-config.repo" || echo none)
   [ "$got" = "$R" ] || { echo "FAIL: install recorded the repo '$got', want '$R'"; fail=1; }
+  # The folders that the loops write to.
+  for dd in autonomy claims routines/reports; do
+    [ -d "$H/.claude/$dd" ] || { echo "FAIL: install made no folder $dd"; fail=1; }
+  done
+  # The routines folder is a real folder with one link for each routine, so the reports stay out of the repo.
+  [ ! -L "$H/.claude/routines" ] || { echo "FAIL: ~/.claude/routines is a link"; fail=1; }
+  for f in "$R"/routines/*.md; do
+    [ "$(readlink "$H/.claude/routines/$(basename "$f")")" = "$f" ] || { echo "FAIL: no link for routine $(basename "$f")"; fail=1; }
+  done
+  # Each script of the repo is linked (autonomy.sh, decisions.sh, claims.sh, events.sh, routines-sync.sh ...), and layers.conf.
+  for f in "$R"/claude/scripts/*; do
+    [ "$(readlink "$H/.claude/$(basename "$f")")" = "$f" ] || { echo "FAIL: no link for script $(basename "$f")"; fail=1; }
+  done
+  [ "$(readlink "$H/.claude/layers.conf")" = "$R/claude/layers.conf" ] || { echo "FAIL: no link for layers.conf"; fail=1; }
   out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1); rc=$?
   [ "$rc" = 0 ] || { echo "FAIL: check after install gave exit $rc, want 0:"; echo "$out" | head -10; fail=1; }
+
+  # 10. An old install: the folders and links of the loops are gone. --check must say each one, and exit 1.
+  rm -rf "$H/.claude/autonomy" "$H/.claude/claims" "$H/.claude/routines/reports" "$H/.claude/autonomy.sh" "$H/.claude/decisions.sh" "$H/.claude/routines/sweep.md"
+  out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1); rc=$?
+  [ "$rc" = 1 ] || { echo "FAIL: check of an old install gave exit $rc, want 1"; fail=1; }
+  expect 'folder: .*/autonomy is missing'
+  expect 'folder: .*/claims is missing'
+  expect 'folder: .*/routines/reports is missing'
+  expect 'link: .*/autonomy.sh does not point to'
+  expect 'link: .*/decisions.sh does not point to'
+  expect 'link: .*/routines/sweep.md does not point to'
+  # An install makes them again, and the check is clean.
+  out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" 2>&1); rc=$?
+  [ "$rc" = 0 ] || { echo "FAIL: second install gave exit $rc"; fail=1; }
+  out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1); rc=$?
+  [ "$rc" = 0 ] || { echo "FAIL: check after the second install gave exit $rc, want 0:"; echo "$out" | head -10; fail=1; }
+
+  # 11. ~/.claude/routines as a link into the repo would put the reports in the repo: drift.
+  rm -rf "$H/.claude/routines"; ln -s "$R/routines" "$H/.claude/routines"
+  out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1)
+  expect 'folder: .*/routines is a link'
 fi
 
 [ "$fail" = 0 ] && echo "install-check: all tests passed"

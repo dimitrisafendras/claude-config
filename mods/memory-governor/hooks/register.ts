@@ -11,6 +11,13 @@ import type { EngineInterface, PromptOrigin, Register } from 'claude-code'
 // dropped with a clear message, and an automatic turn may not start a new
 // session. The file is written under a lock folder (mkdir) and moved into
 // place (mv), so two sessions never write half a file or lose a count.
+// The folder ~/.claude/autonomy is made when it is missing (an old install has none). Every file command (mkdir,
+// rmdir, mv) runs through `bash -c`, because the mod needs bash for mem-budget.sh anyway, and a Windows desktop app
+// may have no mkdir or mv of its own on its PATH. When the counter cannot be used, the turn still runs (it fails
+// open), and one toast says why, so a broken counter is not silent.
+// At the cap the mod does three things, once for each refusal or once for each day: it drops the prompt (event
+// `prompt-dropped`), and on the first refusal of a day it adds one decision record with `decisions.sh add`
+// (id `memory-governor-cap-<day>`) and the event `cap-reached`. Events go to the event file with `events.sh add`.
 //
 // mem-budget.sh prints one line:
 //   free=41% total=24576MB heavy_procs=2 room_for_heavy_jobs=0 (floor 30%, ~3500MB/job)
@@ -57,6 +64,10 @@ let denies = 0
 let timer: { cancel: () => void } | undefined
 // True while the running turn started from an automatic prompt.
 let isAutoTurn = false
+
+let isCounterWarned = false
+// The day for which the cap record was written (the record has the day in its id, so a second write only replaces it).
+let capDay: string | undefined
 
 export const DAY_CAP = 60
 const TURNS_FILE = '.claude/autonomy/turns.json'
@@ -237,15 +248,22 @@ async function readCount($: EngineInterface, file: string): Promise<TurnCount> {
   return parseCount(text, day)
 }
 
-/** Takes the lock folder; a lock older than LOCK_STALE_MS is left by a dead writer and is removed. */
+/** One file command through bash: `script` is the bash text, `args` are $1, $2 ... (never part of the text). */
+export function shArgv(script: string, ...args: string[]): string[] {
+  return ['bash', '-c', script, 'sh', ...args]
+}
+const sh = ($: EngineInterface, script: string, ...args: string[]) => $.process.run(shArgv(script, ...args), { timeoutMs: 5_000 })
+
+/** Takes the lock folder; a lock older than LOCK_STALE_MS is left by a dead writer and is removed. Makes the folder when it is missing. */
 async function lock($: EngineInterface, dir: string, path: string): Promise<boolean> {
-  await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5_000 })
+  const made = await sh($, 'mkdir -p "$1"', dir)
+  if (made.exitCode !== 0) throw new Error(`cannot make ${dir}: ${made.stderr.trim().slice(0, 120)}`)
   for (let i = 0; i < 20; i++) {
-    const r = await $.process.run(['mkdir', path], { timeoutMs: 5_000 })
+    const r = await sh($, 'mkdir "$1"', path)
     if (r.exitCode === 0) return true
     const st = await $.fs.stat(path).catch(() => undefined)
     if (st !== undefined && (await $.clock.now()) - st.mtimeMs > LOCK_STALE_MS) {
-      await $.process.run(['rmdir', path], { timeoutMs: 5_000 })
+      await sh($, 'rmdir "$1"', path)
       continue
     }
     await $.clock.sleep(100)
@@ -267,16 +285,59 @@ async function takeShared($: EngineInterface, who: string): Promise<{ isAllowed:
       if (taken.isAllowed) {
         const tmp = `${file}.tmp.${await $.clock.now()}.${Math.floor(Math.random() * 1e6)}`
         await $.fs.write(tmp, JSON.stringify(taken.count) + '\n')
-        const mv = await $.process.run(['mv', '-f', tmp, file], { timeoutMs: 5_000 })
+        const mv = await sh($, 'mv -f "$1" "$2"', tmp, file)
         if (mv.exitCode !== 0) throw new Error(`mv failed: ${mv.stderr.trim().slice(0, 120)}`)
       }
       return taken
     } finally {
-      await $.process.run(['rmdir', lockPath], { timeoutMs: 5_000 }).catch(() => undefined)
+      await sh($, 'rmdir "$1"', lockPath).catch(() => undefined)
     }
   } catch (err) {
     lastError = `turn counter: ${String(err)}`
+    if (!isCounterWarned) {
+      isCounterWarned = true
+      try {
+        $.ui.toast(`memory-governor: the daily turn counter cannot be used (${String(err).slice(0, 120)}). Automatic turns are not capped until it works.`)
+      } catch {
+        // A toast is only a hint.
+      }
+    }
     return undefined
+  }
+}
+
+/** One event to the event file, through events.sh. Never throws; a missing script is silent here (connect-doctor says it). */
+async function addEvent($: EngineInterface, event: string, detail: Record<string, unknown>): Promise<void> {
+  try {
+    const home = await homeOf($)
+    if (!home) return
+    await $.process.run(['bash', `${home}/.claude/events.sh`, 'add', 'memory-governor', event, '--detail', JSON.stringify(detail)], { timeoutMs: 10_000 })
+  } catch {
+    // The event is a count for the report, not a gate.
+  }
+}
+
+/** The cap was hit: an event for the dropped prompt, and once for each day one decision record and the event `cap-reached`. */
+async function recordCap($: EngineInterface, c: TurnCount, who: string): Promise<void> {
+  try {
+    await addEvent($, 'prompt-dropped', { who, count: c.count, cap: c.cap, day: c.day })
+    if (capDay === c.day) return
+    capDay = c.day
+    const home = await homeOf($)
+    if (!home) return
+    await $.process.run(
+      [
+        'bash', `${home}/.claude/decisions.sh`, 'add',
+        '--id', `memory-governor-cap-${c.day}`,
+        '--question', `The daily cap of ${c.cap} automatic turns is reached (${c.day}). Every loop waits until local midnight. Raise the cap?`,
+        '--option', 'wait until local midnight', '--option', 'raise the cap',
+        '--default', 'wait until local midnight', '--deadline', '+24h', '--src', 'memory-governor',
+      ],
+      { timeoutMs: 10_000 },
+    )
+    await addEvent($, 'cap-reached', { count: c.count, cap: c.cap, day: c.day, by: c.by })
+  } catch {
+    // The record is a help for the person. The prompt is dropped either way.
   }
 }
 
@@ -358,6 +419,7 @@ export const register: Register = on => {
     if (taken !== undefined && !taken.isAllowed) {
       const text = capMessage(taken.count, `An automatic turn from ${who}`)
       $.ui.toast(text)
+      void recordCap($, taken.count, who)
       return { drop: text }
     }
     return next(e)

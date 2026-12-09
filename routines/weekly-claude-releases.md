@@ -1,7 +1,7 @@
 ---
 name: weekly-claude-releases
 description: Weekly. Adds the big Claude features and workflow changes of the last 7 days to docs/claude-releases.md, logs the improvements that were merged to this setup, republishes its artifact (Releases, Improvements and Proposals tabs), writes update proposals and upkeep findings for this setup, and opens or updates one PR on the branch docs/claude-releases. Never merges.
-schedule: "30 8 * * 1"   # 08:30 every Monday, local time
+schedule: "0 10 * * 1"   # 10:00 every Monday, local time
 skills: [artifact-design, setup-audit]
 ---
 
@@ -25,7 +25,7 @@ Sources (read all of them for the last 7 days; the start date is the newest "Cov
 4. The Claude Platform release notes, `https://docs.claude.com/en/release-notes/overview`: API, Agent SDK, MCP and Managed Agents items.
 
 Steps:
-0. Run `bash ~/.claude/autonomy.sh check`. If it fails, stop and say nothing.
+0. Run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 1. Make the worktree: `git fetch -q origin`, then `git worktree add -B docs/claude-releases <tmp-dir> origin/main`. If the remote branch `docs/claude-releases` exists, start from it instead.
 2. Read the sources. Keep only two kinds of items, and be strict: most weeks have zero to three.
    - Big features: a new model that becomes a default, a new kind of extension (such as mods), a new built-in command, skill or mod, a new way to run agents or sessions.
@@ -60,3 +60,9 @@ Steps:
 13. Write the report to `~/.claude/routines/reports/weekly-claude-releases-<YYYY-MM-DD>.md`: the PR link, the number of new items with their names, the proposals, the upkeep findings, the artifact URL, and the sources that failed.
 14. On any doubt, stop and end after writing what you have.
 15. Run `bash ~/.claude/autonomy.sh stamp weekly-claude-releases`.
+
+If a script is not found (a script of `~/.claude` that the steps call, exit 127 or "No such file"):
+- The install is old. This is not the kill switch, so do not stop silently.
+- Write a short report to `~/.claude/routines/reports/weekly-claude-releases-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
+- When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src weekly-claude-releases`. If that script is missing too, say so in the report.
+- Send no message: only `daily-digest` sends one. Then end.

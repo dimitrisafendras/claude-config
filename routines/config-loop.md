@@ -17,12 +17,18 @@ Hard rules:
 - Do not ask questions. A denied tool call is not a failure: write it in the report with the command, and go on or stop on doubt.
 
 Steps:
-1. Run `bash ~/.claude/autonomy.sh check`. If it fails, stop and say nothing.
+1. Run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 2. Read the main checkout path. Run `git -C <path> status --porcelain` and `git -C <path> branch --show-current`. If the output is not empty or the branch is not `main`, write "not clean" or "not on main" (with the branch and the changed files) in the report, skip to step 8, and change nothing.
 3. Run `git -C <path> pull --ff-only`. Then, in the main checkout: `./install.sh --mods`, then `./install.sh --check`. On a failure, stop the changes and report the output.
 4. Run the `setup-audit` skill read-only: `bash ~/.claude/skills/setup-audit/audit.sh`. Rank the findings by risk.
 5. If there are safe fixes: make a worktree from `origin/main` on `config/nightly`, apply them, run `bash tests/core-clean.sh`, `bash tests/inventory.sh` and the other tests that the change touches. Commit, push and open one PR (or push to the open one). The PR body lists each fix and its audit finding.
-6. Run `bash ~/.claude/autonomy.sh check` again. If it fails, do not merge. Else call `mcp__ci-watch__watch` with the PR and `auto_merge: true`, and let the merge turn act. Do not poll and do not merge by hand. On red CI, fix and try again, 3 tries at most; then add a decision record to `~/.claude/autonomy/decisions.json` (`routines/README.md` has the format).
+6. Run `bash ~/.claude/autonomy.sh check` again. If it fails, do not merge. Else call `mcp__ci-watch__watch` with the PR and `auto_merge: true`, and let the merge turn act. Do not poll and do not merge by hand. On red CI, fix and try again, 3 tries at most; then add a decision record with `bash ~/.claude/decisions.sh add --id config-loop-<pr number> --question "<what the person must decide>" --option "<a>" --option "<b>" --default "<one of them>" --repo <owner/name> --pr <number> --src config-loop` (`routines/README.md` has the rules). Never write `decisions.json` by hand.
 7. Remove the worktree after the merge. Do not pull or install again in this run: the next run installs the merged fixes.
 8. Write the report to `~/.claude/routines/reports/config-loop-<YYYY-MM-DD>.md`: the checkout state, the pull result, the install and check output (short), the ranked findings, the PR link and its state, and the proposals that were not safe to apply.
 9. Run `bash ~/.claude/autonomy.sh stamp config-loop`.
+
+If a script is not found (a script of `~/.claude` that the steps call, exit 127 or "No such file"):
+- The install is old. This is not the kill switch, so do not stop silently.
+- Write a short report to `~/.claude/routines/reports/config-loop-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
+- When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src config-loop`. If that script is missing too, say so in the report.
+- Send no message: only `daily-digest` sends one. Then end.
