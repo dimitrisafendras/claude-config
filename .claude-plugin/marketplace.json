@@ -53,11 +53,6 @@
       "description": "Reads ~/.claude/mem-budget.sh every minute, shows free memory, and refuses new agents and heavy Bash jobs while there is no room."
     },
     {
-      "name": "merge-policy",
-      "source": "./mods/merge-policy",
-      "description": "Answers permission checks for `gh pr merge` commands from a rule file (~/.claude/merge-policy.json): allows a single merge only when the PR is open, not a draft, mergeable, green and the flags match the rule; denies with a clear reason when a condition fails; makes a person approve every other merge, so auto mode cannot approve one alone; passes every other command through. Inert without the rule file."
-    },
-    {
       "name": "ops-board",
       "source": "./mods/ops-board",
       "description": "One answer to 'status?': a pane, /status and a status line with agents, background tasks and your open PRs with CI verdicts."

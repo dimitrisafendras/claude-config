@@ -139,7 +139,7 @@ while IFS=$'\t' read -r file path; do
   case "$path" in *'<'*|*'*'*|*'$'*|*'…'*|*'...'*) continue;; esac
   exp=${path/#\~/$HOME}
   case "$exp" in  # files that only exist at run time, after an install or after the user creates them
-    "$HOME"/.claude/claude-config.repo|"$HOME"/.claude/backups/*|"$HOME"/.claude/cheat-buttons.json|"$HOME"/.claude/merge-policy.json|"$HOME"/.claude/routines/*|"$HOME"/.claude/paralel|"$HOME"/.claude/paralel/*|"$HOME"/.claude/autonomy.off|"$HOME"/.claude/autonomy/*) continue;;
+    "$HOME"/.claude/claude-config.repo|"$HOME"/.claude/backups/*|"$HOME"/.claude/cheat-buttons.json|"$HOME"/.claude/routines/*|"$HOME"/.claude/paralel|"$HOME"/.claude/paralel/*|"$HOME"/.claude/autonomy.off|"$HOME"/.claude/autonomy/*) continue;;
   esac
   [ -e "$exp" ] || f WARN stale-path "${file#"$ROOT"/}: $path does not exist"
 done < <(grep -o -H -E '~/(\.claude|Projects)/[A-Za-z0-9_./-]+' $files 2>/dev/null | sed 's/:/\t/' | sed -E 's/[.,;:)]+$//' | sort -u)

@@ -75,12 +75,7 @@ if [ "$MODE" = mods ]; then
       claude plugin install "$m@$pm" || claude plugin enable "$m@$pm" || true
     done
   fi
-  if [ -f "$D/merge-policy.json" ]; then
-    n=$(jq '.repos | length' "$D/merge-policy.json" 2>/dev/null || echo "?")
-    echo "Done. Restart Claude Code. merge-policy: $n repos in ~/.claude/merge-policy.json."
-  else
-    echo "Done. Restart Claude Code. merge-policy gives no permission until ~/.claude/merge-policy.json exists."
-  fi
+  echo "Done. Restart Claude Code."
   exit 0
 fi
 
@@ -194,11 +189,10 @@ link() {  # link <source> <target>; a real file or folder at <target> is moved i
 }
 while IFS=$'\t' read -r src dst; do link "$src" "$dst"; done < <(links)
 if [ -n "$PR" ]; then
-  for f in projects.conf work-monitor-url cheat-sheet-url cheat-buttons.json merge-policy.json; do  # copied, not linked: yours to edit; never overwritten
+  for f in projects.conf work-monitor-url cheat-sheet-url cheat-buttons.json; do  # copied, not linked: yours to edit; never overwritten
     if [ -f "$PR/$f" ] && [ ! -e "$D/$f" ] && [ ! -L "$D/$f" ]; then
       cp "$PR/$f" "$D/$f"
-      if [ "$f" = merge-policy.json ]; then echo "copied $f (it permits gh pr merge with no prompt for the repos in it; yours to edit)"
-      else echo "copied $f (yours to edit)"; fi
+      echo "copied $f (yours to edit)"
     fi
   done
   echo "$PROFILE" > "$RECORD"

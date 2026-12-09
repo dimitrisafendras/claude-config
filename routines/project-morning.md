@@ -21,7 +21,7 @@ Hard rules:
 - The cleanup step uses the cleanup skill that a source file of PROJECT names, else `cleanup`, limited to PROJECT, and follows that skill's rules and nothing more.
 - Start only tickets that are ready: assigned to the user, not marked `needs-you`, not `blocked`, not `in review`, not waiting for a person, and with no open decision record. Never start a needs-you or blocked ticket, also when its source says it is urgent.
 - Start no more sessions than the memory room allows: run `bash ~/.claude/mem-budget.sh` before each start, and stop at its first "wait" (exit 1). Queue the rest.
-- Do not merge, push to a default branch, delete, or close anything in this session. The started sessions follow the dispatcher rules: merges on green only under the merge policy, at most 3 automatic fix tries per PR, then needs-you with a decision record.
+- Do not merge, push to a default branch, delete, or close anything in this session. The started sessions follow the dispatcher rules: merges on green by the one rule of `merge-when-green`, at most 3 automatic fix tries per PR, then needs-you with a decision record.
 - A production release, a message to other people, money, secrets, sign-ins and destructive data actions are never done by a loop. Each one becomes a decision record (`routines/README.md` has the format) and a `needsYou` line.
 - Follow the ticket rules of the source files of PROJECT (ticket id, PR title, no AI attribution where a source says so).
 - Do not ask questions. If a source fails (an extra source or `gh`), skip it, say so, and continue.

@@ -1533,7 +1533,7 @@ export const PIPE: PipeStep[] = [
   { key: 'work', label: 'Work', by: 'lane agents on sub-branches', what: 'Agents change the code on the branch of the ticket.' },
   { key: 'review', label: 'Review', by: 'pr-reviewer', what: 'A reviewer that only reads checks the diff against the done criteria.' },
   { key: 'ci', label: 'CI', by: 'ship · ci-watch · verify-gate', what: 'The PR is open. ci-watch watches its checks and starts at most 3 fix tries, each with the lessons file.' },
-  { key: 'merge', label: 'Merge', by: 'merge-when-green · merge-policy', what: 'CI is green. The merge runs when the rule of the repo allows it.' },
+  { key: 'merge', label: 'Merge', by: 'merge-when-green · ci-watch', what: 'CI is green. The merge runs by one rule for every repo; the repo own protection and files can stop it.' },
   { key: 'deploy', label: 'Deploy', by: 'ci-watch · deploy', what: 'The PR is merged. ci-watch watches the deploy run of the merge commit.' },
   { key: 'verify', label: 'Verify', by: 'deploy · test-in-chrome', what: 'The change is on staging. The test plan of the PR runs in the browser.' },
   { key: 'close', label: 'Close', by: 'ticket-closer · cleanup', what: 'The ticket closes, and the worktree and the branch of the lane go.' },

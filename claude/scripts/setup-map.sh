@@ -27,7 +27,7 @@ OUT = os.environ['SM_OUT']
 
 flows = [
  ("Start the day",[("07:30","morning-prep loop"),("config sync","pull + install when clean"),("inbox + plan","tickets, ranked"),("/paralel","starts the free tickets"),("08:15","daily-digest")]),
- ("Do the work",[("claim","one owner for each ticket, in all sessions"),("lane","one session for each ticket"),("agents","sub-branches, a reviewer each"),("ci-watch","fix red CI, up to 3 tries"),("merge","on green, by the merge policy"),("needs you","a decision record, never a wait")]),
+ ("Do the work",[("claim","one owner for each ticket, in all sessions"),("lane","one session for each ticket"),("agents","sub-branches, a reviewer each"),("ci-watch","fix red CI, up to 3 tries"),("merge","on green, by one rule"),("needs you","a decision record, never a wait")]),
  ("After the merge",[("deploy watch","the run of the merge commit"),("verify","staging, with evidence"),("ticket-closer","close the ticket"),("cleanup","worktree and branch, at once")]),
  ("Keep it clean",[("12:00","sweep: repair stale PRs"),("03:00","config-loop: pull, install, audit"),("02:30","nightly-cleanup"),("19:00","prefs-sync"),("Monday","audit and releases digest")]),
  ("Change the setup",[("edit","main checkout, dev branch"),("/reload-plugins","look, repeat"),("one PR","CI must pass"),("merge on green","auto-merge"),("pull + install","install.sh --mods")]),
@@ -39,7 +39,7 @@ rules = [
  ("manual gates","A production release, a message to other people, money, secrets and destructive data stay yours."),
  ("ticket claims","A ticket has one owner at a time, across all sessions. A claim ends after 4 hours with no heartbeat."),
  ("decision records","A question, two options, a default and a deadline. A reversible one takes its default at the deadline."),
- ("merge-policy","A rule file says which repos allow a merge with no prompt."),
+ ("merge on green","One rule for every repo, no rule file: your PR, not a draft, all checks passed, CLEAN, no requested changes. The repo's own protection and files still win."),
  ("verify-gate","A lane cannot finish while its check command fails."),
  ("memory-governor","New agents and heavy jobs wait while free memory is low."),
  ("daily cap","At most 60 automatic turns a day."),
@@ -126,7 +126,7 @@ tree_rows = [('skills/', N_SKILLS, 'k-skill', 'text files of steps, typed as a s
 tree = ['<span class="dir">~/.claude</span>']
 for nm, cnt, k, what in tree_rows:
     tree.append('├── <b class="kc %s">%s</b>%s<span class="num">%3d</span>   <span class="com"># %s</span>' % (k, e(nm), ' ' * (16 - len(nm)), cnt, e(what)))
-tree.append('├── settings.json  profile.md  merge-policy.json   <span class="com"># the rules that all parts follow</span>')
+tree.append('├── settings.json  profile.md   <span class="com"># the rules that all parts follow</span>')
 tree.append('└── claims/  autonomy.off                          <span class="com"># one owner for a ticket, and the kill switch</span>')
 tree.append('')
 tree.append('<span class="com"># Claude Code reads this folder in the desktop app, the terminal CLI, the scheduled runs and the lane sessions.</span>')
@@ -440,7 +440,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <tr><td class="kind k-routine">Routine</td><td>A prompt that runs on a schedule, with nobody watching. It is a scheduled task.</td><td>The clock, or a manual run with <code>/autonomy run</code>.</td><td>Only what its rules and the kill switch allow. It stops on doubt.</td><td><code>morning-prep</code> at 07:30</td></tr>
 <tr><td class="kind k-script">Script</td><td>A shell file that does one exact job with no thinking.</td><td>A skill, a routine or you.</td><td>Yes, in its own job only.</td><td><code>claims.sh</code> (one owner for a ticket)</td></tr>
 <tr><td class="kind">Agent</td><td>A helper session for one part of a task, with its own model and effort.</td><td>A skill or Claude, in the background.</td><td>No. It reports back. Claude checks the result.</td><td>A reviewer of a sub-branch</td></tr>
-<tr><td class="kind">Profile</td><td>A private layer on top of the public core. It holds company and product rules.</td><td>The installer. It links the files into <code>~/.claude</code>.</td><td>Sets the rules that all other parts follow.</td><td>Product skills and the merge policy</td></tr>
+<tr><td class="kind">Profile</td><td>A private layer on top of the public core. It holds company and product rules.</td><td>The installer. It links the files into <code>~/.claude</code>.</td><td>Sets the rules that all other parts follow.</td><td>Product skills and rules</td></tr>
 </tbody></table></div></div>
 <p class="rule">Use a <b>skill</b> for a procedure, a <b>mod</b> for a rule that must always hold, and a <b>routine</b> for work that must happen without you.</p>
 </section>

@@ -41,7 +41,7 @@ A manual run ignores the schedule, not the kill switch and not the limits.
 ## Limits
 
 - At most 3 automatic fix tries for each PR. Then `needs-you` with a decision record.
-- Allowed with no approval in company repos: merge on green under merge-policy, staging deploy, staging verify.
+- Allowed with no approval in company repos: merge on green (the `merge-when-green` rule), staging deploy, staging verify.
 - Always manual, and shown only as a decision record: a production release (a release tag), a message to other people, money, secrets, sign-ins, destructive data actions.
 
 ## Next

@@ -12,7 +12,7 @@ Hard rules:
 - Run stage 1 (housekeeping) and stage 2 (inbox) of the `start-work` skill, then the dispatch of step 5. Do not run the stage 3 question: nobody answers it.
 - Start only tickets that are ready: assigned to the user, not marked `needs-you`, not `blocked`, not `in review`, not waiting for a person (a question, a review or an answer from somebody), and with no open decision record. Never start a ticket marked needs-you or blocked, also when its source says it is urgent.
 - Start no more sessions than the memory room allows: run `bash ~/.claude/mem-budget.sh` before each start, and stop starting at its first "wait" (exit 1). Queue the rest.
-- Do not merge, push to a default branch, delete, or close anything in this session. The started sessions follow the `paralel` rules: merges on green only under the merge policy, at most 3 automatic fix tries per PR, then needs-you with a decision record.
+- Do not merge, push to a default branch, delete, or close anything in this session. The started sessions follow the `paralel` rules: merges on green by the one rule of `merge-when-green`, at most 3 automatic fix tries per PR, then needs-you with a decision record.
 - A production release (a release tag), a message to other people, money, secrets, sign-ins and destructive data actions are never done by a loop. Each one becomes a decision record (`routines/README.md` has the format) and a `needsYou` line.
 - Do not fix setup drift: run `install.sh` and `sync.sh` only with `--check`. The `cleanup` step follows the `cleanup` skill rules and nothing more.
 - Do not ask questions. If a source fails (an extra source or `gh`), skip it, say so, and continue.

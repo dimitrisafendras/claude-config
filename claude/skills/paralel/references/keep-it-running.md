@@ -70,7 +70,6 @@ Some mods already do part of this work. When a mod is installed, use it and do n
 |---|---|---|
 | `ci-watch` | Watches the checks of each pushed PR and starts a turn when CI changes | Never poll CI and never sleep to wait for it. Push, then go on; act when the CI event arrives. (No mod: `finishing-ci-and-merge.md`) |
 | `memory-governor` | Refuses a heavy agent or job when there is no room | Treat a refusal as "wait": queue the lane or the job and try again when a lane ends. Do not retry in a loop. Still run `mem-budget.sh` for the plan, because the plan needs the number |
-| `merge-policy` | Answers the permission check for `gh pr merge` from the user's rule file | Obey its answer. A refusal is final for that PR until the cause changes; report the reason |
 | `ops-board` | A pane with agents, tasks and open PRs with CI | The ledger stays the record for lanes. In `/paralel status`, use the pane's data for CI state when it is there |
 | `context-keeper` | Keeps the task state through a compaction | Put the ledger file path in the state it keeps, so the next context finds the ledger |
 | `ticket-closer` | Asks the session to close the ticket when a PR merges | Answer it from the ledger: close the ticket only when the lane is `verified` or `done` |
@@ -103,6 +102,6 @@ Each lane ends with a green PR, not with "pushed". The steps, in order:
    - A conflict or a branch behind `main`: merge `origin/main` in (a merge commit), then run the check again.
 4. **Limit the tries.** At most 3 automatic fix tries for each PR, over all checks. After that the lane stops, ends `needs-you` with a decision record, and sends the coordinator the check name, the log tail and what it tried. Never apply `ci-break-glass`, never post `/ci-bypass`, never weaken a check or a test to get green.
 5. **Green means every required check passed on the head commit.** Check it with one call (`gh pr view <n> --json statusCheckRollup,mergeable,headRefOid`), not from memory. Then the ledger state goes `ready` and the lane reports the PR link and the head commit.
-6. **The merge is a different step.** In a loop run, the lane merges on green under `merge-policy` (the `merge-when-green` rules), with no approval, in a company repo. Where there is no such policy, the coordinator merges only as `finishing-ci-and-merge.md` and the user's standing rules say. A refusal of the policy is final: `needs-you`.
+6. **The merge is a different step.** In a loop run, the lane runs the `merge-when-green` rules on green (or `ci-watch` starts that turn). The rule is the same for every repo; the repo's own files and branch protection can still stop the merge. A refusal is final: `needs-you`. Outside a loop run, the coordinator runs the same rules (`finishing-ci-and-merge.md`).
 
 The ledger shows the PR line as "CI running", "red: <check>, fixing (round 2 of 3)", "green, waits for <who>", or "blocked: <check>".

@@ -89,7 +89,7 @@ A conversation of more than 200K tokens that stays idle for about 54 minutes is 
 
 A mod's `tool.check` answer can set `decider: "person"`: only the permission dialog or a host callback can approve, and with nobody to ask the call is refused. The event also has `e.isReadOnly`. A transcript line now says when another plugin skips one of your mod's hooks.
 
-**Why here:** `merge-policy`, `repo-guard` and `verify-gate` can make a person approve a merge or a push, also in auto mode.
+**Why here:** `repo-guard` and `verify-gate` can make a person approve a push, also in auto mode.
 
 [Source](https://github.com/anthropics/claude-code/releases/tag/v2.1.304)
 

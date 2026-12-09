@@ -17,7 +17,7 @@ A ticket has one owner at a time, across all sessions of this computer (a mornin
 2. **PR.** Open it with `mcp__ship__ship` (`keep-it-running.md`, 7). Write `next` on the ticket row: "CI running, ci-watch wakes the lane".
 3. **Reviewer.** A separate agent reviews the PR against the done criteria. A CONFIRMED finding goes back to stage 1.
 4. **Fix red CI and conflicts.** At most **3 automatic tries for each PR**, counted over all checks. The fourth failure ends the lane as `needs-you`. Each try reads the lessons file of the repo (`~/.claude/ci-lessons/<repo>.md`) and the failed log before it names a cause, and adds one entry after the push. Try 2 and 3 run in a fresh subagent that gets the log, the lessons file and one line for each earlier try, not this conversation. When the same checks stay red two times in a row, `ci-watch` stops the tries early: `needs-you`.
-5. **Merge on green.** Run the `merge-when-green` rules. Run `gh pr merge` as one Bash call with only that command: `merge-policy` approves only the plain shape, and any other shape asks a person. In a company repo the merge runs with no approval when the repo merge policy (`merge-policy`) allows it. A refusal is final: `needs-you`.
+5. **Merge on green.** Run the `merge-when-green` rules: they are the same for every repo, and the repo's own files and branch protection can still stop the merge. `ci-watch` can start this stage by itself on green. A refusal is final: `needs-you`.
 6. **Deploy check.** The `deploy` skill starts by itself when `ci-watch` sees the merge: wait for the staging deploy.
 7. **Verify on staging.** The `deploy` skill tests the PR test plan. Evidence goes on the ticket.
 8. **Human review** (only a lane that the plan marked `human-review`). The lane does not close the ticket. It writes one decision record and ends `needs-you` ("Human review of a complex UX ticket" below).
@@ -45,7 +45,7 @@ Each lane ends in one of two states:
 
 ## The `next` field
 
-Each lane writes the `next` field of its ticket row at every stage change: up to 90 characters, what the system does next and when. Examples: "CI running, fix try 1 of 3 if red", "merge on green under merge-policy", "staging verify after deploy". At `needs-you`, `next` names the decision: "waits for a decision, default at <time>". At `done`, `next` is empty.
+Each lane writes the `next` field of its ticket row at every stage change: up to 90 characters, what the system does next and when. Examples: "CI running, fix try 1 of 3 if red", "merge on green", "staging verify after deploy". At `needs-you`, `next` names the decision: "waits for a decision, default at <time>". At `done`, `next` is empty.
 
 ### What the Steps tab reads
 

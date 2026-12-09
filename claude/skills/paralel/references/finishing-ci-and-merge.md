@@ -1,5 +1,7 @@
 # Finishing the feature, watching CI, merging to main
 
+The merge rule is in one place: the `merge-when-green` skill. This file adds the checks of the dispatcher that come before the merge turn, and nothing that loosens that rule.
+
 ## Finishing the feature
 
 - **CI does not run while the feature PR is a draft.** `gate-status` shows "draft: CI not run", which is not a failure to fix; agents validate on their sub-branches. To run CI on the draft earlier, add the `ci:run` label and push. Once CI runs, a failure, including an "Auto-fix CI" event, is fixed on a new sub-branch (`<feature-branch>--ci-<what>`) by an agent sized to the fix, then reviewed and merged in like any other. Nothing is pushed straight to the feature branch.
@@ -7,7 +9,7 @@
 - **When the feature is complete**, either because the user says so ("merge it", "ship it", "we're done") or because every task on it has been merged in and verified:
   1. Merge `origin/main` in, as above.
   2. Run one independent review of the whole diff, `origin/main...feature/<topic>`, sized by the riskiest change on the branch (opus if anything touches auth, payments, migrations or cross-service code). Fix CONFIRMED findings on a sub-branch, then re-review the delta.
-  3. Take the PR out of draft, which starts CI, and keep watching it until it merges ("Watching CI until the PR merges" below); a failure is fixed on a sub-branch as above. Then merge it per "Merging a verified, green PR to main" below.
+  3. Take the PR out of draft, which starts CI, and keep watching it until it merges ("Watching CI until the PR merges" below); a failure is fixed on a sub-branch as above. Then the merge turn of `merge-when-green` merges it ("Merging a verified, green PR to main" below).
   4. Move every ticket the feature covered to **done** (merged to `main`; **Closed** waits for a production release, see `keep-the-board-current.md`), verify the staging deploy where there is one, and clean up.
 
 ## Watching CI until the PR merges
@@ -28,13 +30,13 @@ The user's standing rule (2026-10-22): **once a PR's CI is running, the session 
 
 ## Merging a verified, green PR to main
 
-The user's standing rule (2026-10-22): **the dispatcher may admin-merge a feature PR to `main` itself when it is green and verified.** That PR needs no separate go-ahead. Check every condition yourself right before merging; an agent's report doesn't count:
+The merge rule is the one of the `merge-when-green` skill: your own PR, not a draft, all checks passed, `mergeStateStatus` `CLEAN`, no requested changes, no production release. The dispatcher needs no separate go-ahead for a PR that holds it. The merge turn (the `merge-when-green` steps, started by `ci-watch` on green or run by the dispatcher) does the merge. Nobody else merges, and no lane merges by hand. Check every condition yourself right before the merge turn; an agent's report does not count:
 
-- **Green:** every required check finished and passed (`gh pr checks <n> --required`), and every optional lane that ran passed or is still running only on paths the PR doesn't change. `mergeStateStatus` shows nothing blocking except the missing code-owner approval. Never merge on pending or red.
+- **Green:** every check finished and passed (`gh pr checks <n>`). Never merge on pending or red.
 - **Verified:** every task on the branch was seen working in the app (the verify sections in `start-web-dev` and `start-mobile-dev`), or is backend-only and covered by tests that ran in CI. The final whole-branch review has no open CONFIRMED findings.
-- **Migration numbers free:** if the PR adds a file under `apps/meeting-platform/infra/rds-migrations/`, run the `migration-number-check` skill right before merging: `bash .claude/skills/migration-number-check/check.sh <n>` from the repository root. It must print `clean` (exit 0). `RENUMBER` (exit 1) means a number is already on `main`: renumber on a sub-branch, re-review, and run it again. Exit 2 is never a pass. On a `COLLISION` with another open PR, merge only if this PR lands first, and post the one-line `gh pr comment` it prints on the other PR. Say in the report which PRs were checked and whether a comment went out.
+- **The repo's own pre-merge checks pass.** Where the repo has one (for example a `migration-number-check` skill for migration files), run it right before the merge turn. Say in the report which PRs were checked.
 - **Nothing else open:** no "changes requested" from a human reviewer, no unanswered product or security question, and no migration or manual step that has to happen before the code can run.
 
-Then merge it the repo's way: `gh pr merge <n> --admin --squash`. The admin flag stands in for the code-owner approval and nothing else. Afterwards move the tickets to **done** and verify the staging deploy.
+The repo's own files can add a merge rule that needs a person (a code-owner approval, a break-glass rule). They win: `--admin` is never used unless those files say so, and then only for what they name. Afterwards move the tickets to **done** and verify the staging deploy.
 
 **If any condition fails, don't merge. Tell the user** exactly what's missing (which task couldn't be verified and why, which check is red or pending, which question is open), and ask them to verify or decide. A red check that looks like a CI or infrastructure fault (a rate-limited download, a runner outage) still isn't green. Re-run it once; if it stays red, report it with the evidence and let the user decide, as the "break-glass" section of `apps/web/CLAUDE.md` requires. Never apply `ci-break-glass`, post `/ci-bypass`, or merge past a red or pending check.

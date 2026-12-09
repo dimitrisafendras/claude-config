@@ -7,7 +7,7 @@ The setup runs four flows. Each is a loop with no person in it. A person is need
 - **Kill switch:** the file `~/.claude/autonomy.off`. While it exists, every loop stops at its next check. `/autonomy off [reason]` creates it. `/autonomy on` removes it. `/autonomy status` shows it with each loop, its last run and its next run.
 - **Manual trigger:** `/autonomy run <loop>` runs one loop once, in the session. `/autonomy run lane <ticket>` runs the lane loop for one ticket. A manual run ignores the schedule, not the kill switch and not the limits.
 - **Fix limit:** at most 3 automatic fix tries for each PR. Then the lane ends `needs-you` with a decision record.
-- **Automatic in company repos:** merge on green under `merge-policy`, staging deploy, staging verify.
+- **Automatic in every repo:** merge on green (the one rule of `merge-when-green`; the repo's own protection and files can still stop it), staging deploy, staging verify.
 - **Manual gates:** a production release (a release tag), any message to other people, money, secrets, sign-ins and destructive data actions. These appear only as decision records.
 
 ## Decision records
@@ -32,7 +32,7 @@ Person needed: a row that is `needs-you`; any manual gate.
 
 Skill `paralel` (lane loop), with `ci-watch` and `merge-when-green`. Trigger: a plan row starts a lane; `ci-watch` wakes the lane at each CI event; `/autonomy run lane <ticket>` runs one lane now.
 
-Loop: work → PR → reviewer → fix red CI and conflicts (at most 3 tries) → merge on green under `merge-policy` → deploy check → verify on staging → close the ticket → cleanup. Each lane ends `done` or `needs-you` with a decision record. Each lane writes the `next` field of its ticket row.
+Loop: work → PR → reviewer → fix red CI and conflicts (at most 3 tries) → merge on green (`merge-when-green`) → deploy check → verify on staging → close the ticket → cleanup. Each lane ends `done` or `needs-you` with a decision record. Each lane writes the `next` field of its ticket row.
 
 Person needed: a fourth CI failure, a refused merge rule, any manual gate.
 

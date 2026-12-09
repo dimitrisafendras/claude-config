@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { dayOf, deployOf, nextMidnight, ticketOf, verdictOf } from '../hooks/register'
-import { autoMergeDecision, productionReason, validateRules, type MergeInput, type PolicyLoad } from '../hooks/merge-rules'
+import { autoMergeDecision, methodFor, productionReason, type MergeInput } from '../hooks/merge-rules'
 
 const run = (name: string, conclusion: string | undefined, startedAt: string, status = 'COMPLETED') => ({
   __typename: 'CheckRun',
@@ -59,16 +59,11 @@ test('the day of the cap is local, and resets at the next local midnight', () =>
 // ---------- autoMergeDecision: may ci-watch merge this PR by itself? ----------
 
 const ok = (name = 'test') => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion: 'SUCCESS' })
-const rules = (rule: Record<string, unknown> = { method: ['merge', 'squash'], admin: false, requireApproval: false }): PolicyLoad => {
-  const r = validateRules({ repos: { 'o/r': rule }, requireGreen: true, allowAdmin: false })
-  if (!('rules' in r)) throw new Error(r.error)
-  return { kind: 'ok', rules: r.rules }
-}
 const base = (): MergeInput => ({
   repo: 'o/r',
   killSwitch: false,
   me: 'me',
-  policy: rules(),
+  methods: ['squash', 'merge'],
   pr: {
     state: 'OPEN',
     isDraft: false,
@@ -89,10 +84,14 @@ const reasons = (i: MergeInput) => {
   return d.merge ? [] : d.reasons
 }
 
-test('green and clean: merges, squash when the rule allows it, else its first method', () => {
+test('green and clean: merges with no rule file, squash when the repo allows it, else merge, else rebase', () => {
   expect(autoMergeDecision(base())).toEqual({ merge: true, method: 'squash' })
-  expect(autoMergeDecision({ ...base(), policy: rules({ method: ['rebase', 'merge'], admin: false, requireApproval: false }) })).toEqual({ merge: true, method: 'rebase' })
-  expect(autoMergeDecision({ ...withPr({ reviewDecision: 'APPROVED' }), policy: rules({ method: ['squash'], admin: false, requireApproval: true }) }).merge).toBe(true)
+  expect(autoMergeDecision({ ...base(), methods: ['rebase', 'merge'] })).toEqual({ merge: true, method: 'merge' })
+  expect(autoMergeDecision({ ...base(), methods: ['rebase'] })).toEqual({ merge: true, method: 'rebase' })
+  expect(autoMergeDecision({ ...withPr({ reviewDecision: 'APPROVED' }) }).merge).toBe(true)
+  expect(methodFor(['merge', 'squash'])).toBe('squash')
+  expect(methodFor([])).toBe(undefined)
+  expect(methodFor(undefined)).toBe(undefined)
 })
 
 test('a draft holds', () => {
@@ -152,14 +151,15 @@ test('a production release never merges automatically', () => {
   expect(productionReason({ title: 'Fix the release notes link' })).toBe(undefined)
 })
 
-test('the merge-policy rule file decides: no file, a bad file, no rule for the repo, a needed approval', () => {
-  expect(reasons({ ...base(), policy: { kind: 'missing' } })).toEqual(['there is no merge-policy rule file (~/.claude/merge-policy.json)'])
-  expect(reasons({ ...base(), policy: { kind: 'bad', error: 'not valid JSON' } })).toEqual(['the merge-policy rule file is bad: not valid JSON'])
-  expect(reasons({ ...base(), repo: 'o/other' })).toEqual(['merge-policy has no rule for o/other'])
-  expect(reasons({ ...base(), policy: rules({ method: ['squash'], admin: false, requireApproval: true }) })).toEqual([
-    'merge-policy needs an approval for o/r (reviewDecision none)',
-  ])
-  expect('error' in validateRules({ repos: { 'o/r': { method: ['squash'] } }, requireGreen: true, allowAdmin: false })).toBe(true)
+test('an unknown or empty list of merge methods holds', () => {
+  const why = ['ci-watch cannot tell which merge method the repo allows (gh repo view)']
+  expect(reasons({ ...base(), methods: undefined })).toEqual(why)
+  expect(reasons({ ...base(), methods: [] })).toEqual(why)
+})
+
+test('no rule of this setup holds a PR: a needed approval is the repo branch protection, seen as mergeStateStatus', () => {
+  expect(reasons(withPr({ reviewDecision: 'REVIEW_REQUIRED', mergeStateStatus: 'CLEAN' }))).toEqual([])
+  expect(reasons(withPr({ reviewDecision: 'REVIEW_REQUIRED', mergeStateStatus: 'BLOCKED' }))).toEqual(['mergeStateStatus is BLOCKED, not CLEAN'])
 })
 
 test('every reason is named at once', () => {
