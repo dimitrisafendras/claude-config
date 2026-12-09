@@ -9,6 +9,8 @@
 #        ./install.sh --no-profile         install the core only and forget the recorded profile
 #        ./install.sh --check              change nothing; list where ~/.claude differs from this repo; exit 1 on drift
 #        ./install.sh --mods               install the mods (core, and the profile's) as local marketplaces
+#        What it makes in ~/.claude: links to the scripts, skills and routines of this repo, and the folders autonomy/, claims/ and routines/reports/
+#        (the loops write their state and reports there). The connect-doctor mod checks this at each session start.
 # Run it from the main checkout, never from a worktree.
 set -euo pipefail
 
@@ -51,6 +53,9 @@ links() {
   local d f
   for d in "$C"/skills/*/; do printf '%s\t%s\n' "${d%/}" "$D/skills/$(basename "$d")"; done
   for f in "$C"/scripts/*; do printf '%s\t%s\n' "$f" "$D/$(basename "$f")"; done
+  # One link for each routine file, not one link for the folder: the routines write their reports to ~/.claude/routines/reports,
+  # and that folder must stay outside the repo (the main checkout must stay clean).
+  for f in "$HERE"/routines/*.md; do [ -f "$f" ] && printf '%s\t%s\n' "$f" "$D/routines/$(basename "$f")"; done
   [ -n "$PR" ] || return 0
   for d in "$PR"/skills/*/; do [ -d "$d" ] && printf '%s\t%s\n' "${d%/}" "$D/skills/$(basename "$d")"; done
   [ -f "$PR/profile.md" ] && printf '%s\t%s\n' "$PR/profile.md" "$D/profile.md"
@@ -114,10 +119,13 @@ if [ "$MODE" = check ]; then
   done < <(links)
   # A link into this repo or the profile that is no longer asked for (a removed skill, or a profile that is off).
   want=$(links | cut -f2)
-  for l in "$D"/skills/* "$D"/start-work.d/*; do
+  for l in "$D"/skills/* "$D"/start-work.d/* "$D"/routines/*; do
     [ -L "$l" ] || continue
     case "$(readlink "$l")" in "$HERE"/*|"${PR:-/nonexistent}"/*) echo "$want" | grep -qxF "$l" || say "link: $l is not wanted (target ${l:+$(readlink "$l")})";; esac
   done
+  # The folders that the loops write to. A missing folder is how an old install shows: the routines stop on it.
+  for dd in autonomy claims routines/reports; do [ -d "$D/$dd" ] || say "folder: $D/$dd is missing"; done
+  [ -L "$D/routines" ] && say "folder: $D/routines is a link; the reports would land in the repo (make it a folder with one link for each routine)"
   [ "$PROFILE" = "$( [ -f "$RECORD" ] && cat "$RECORD" || true )" ] || say "profile: recorded '$( [ -f "$RECORD" ] && cat "$RECORD" || true )', repo run with '$PROFILE'"
   if [ ! -f "$REPO_RECORD" ]; then say "repo: $REPO_RECORD is missing (run install.sh once)"
   else rec=$(tr -d '\r' < "$REPO_RECORD"); [ "$rec" = "$HERE" ] || say "repo: $REPO_RECORD points to '$rec', not $HERE"; fi
@@ -175,7 +183,7 @@ echo "installed plugins and merged settings.json (old file: settings.json.bak-in
 
 # Global instructions, output style, skills, agents and scripts: symlinked, so the repo is the one source.
 STAMP="$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$D/output-styles" "$D/skills" "$D/agents" "$D/start-work.d"
+mkdir -p "$D/output-styles" "$D/skills" "$D/agents" "$D/start-work.d" "$D/autonomy" "$D/claims" "$D/routines/reports"
 BK="$D/backups/install-$STAMP"  # outside skills/ and agents/, so Claude Code does not load the backups
 link() {  # link <source> <target>; a real file or folder at <target> is moved into $BK first
   local src="$1" dst="$2" rel="${2#"$D"/}" moved=""
@@ -200,12 +208,12 @@ elif [ -f "$RECORD" ] || [ "$PROFILE" = "" ]; then
   rm -f "$RECORD" "$D/profile.md"
 fi
 want=$(links | cut -f2)  # remove links into this repo or the profile that are no longer wanted (a profile turned off, a skill removed)
-for l in "$D"/skills/* "$D"/start-work.d/*; do
+for l in "$D"/skills/* "$D"/start-work.d/* "$D"/routines/*; do
   [ -L "$l" ] || continue
   case "$(readlink "$l")" in "$HERE"/*|"${PR:-/nonexistent}"/*) echo "$want" | grep -qxF "$l" || { rm "$l"; echo "removed link $l"; };; esac
 done
 echo "$HERE" > "$REPO_RECORD"
-echo "linked CLAUDE.md, ASD-STE100 output style, skills, pr-reviewer, scripts${PROFILE:+, profile $PROFILE}; recorded the repo in $REPO_RECORD"
+echo "linked CLAUDE.md, ASD-STE100 output style, skills, pr-reviewer, scripts, routines${PROFILE:+, profile $PROFILE}; recorded the repo in $REPO_RECORD"
 
 echo
 echo "Done. Restart Claude Code. Then run ./install.sh --check."
