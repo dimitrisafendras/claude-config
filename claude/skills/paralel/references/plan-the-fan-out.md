@@ -1,6 +1,6 @@
 # Plan the fan-out (step 0, before any dispatch)
 
-Run this once per request that reaches `/paralel`, before the core loop. The coordinator (this session) decides **whether a new session is needed**, and how many agents each session gets. It does this itself, cheaply, in one pass. It does not block on a question unless a rule below says so.
+Run this once per request that reaches `/paralel`, before the core loop. The coordinator (this session) decides **whether a new session is needed**, and how many agents each session gets. It does this itself, cheaply, in one pass. It does not block on a question (section 6).
 
 A session you start as a lane skips this step: it is a lane (see "Lane sessions").
 
@@ -94,14 +94,13 @@ Arguments or words in the request win over the plan:
 | `sessions=N` or `max-sessions=N` | Cap the sessions at N |
 | "one session per ticket" | One lane per item, still capped by the room |
 
-## 6. Ask only when it matters
+## 6. Decide, do not ask
 
-Ask the user one question (with the plan as the options) only if:
-- there are 5 or more tickets (more sessions than the memory budget allows at once), or
-- the free memory is under the floor and the plan needs a session anyway, or
-- two items might edit the same files and you cannot tell from one grep.
+The plan is always "decide and record" (`~/.claude/CLAUDE.md`, "Stop or decide"). Write one record with `bash ~/.claude/decisions.sh` for each of these, then go:
+- 5 or more tickets, or the free memory under the floor: start fewer lanes and queue the others.
+- Two items might edit the same files and one grep cannot tell: put them in one lane, in sequence.
 
-Otherwise decide and go.
+A ticket with no acceptance criteria, or with two readings that give different code, is a case of "Stop and ask" for that ticket only. Plan the other tickets.
 
 ## Lane sessions
 
@@ -115,7 +114,7 @@ Run the plan again when a lane reports that its work is larger than it looked, w
 
 The user manages **one** session: the coordinator. Everything below keeps it that way.
 
-- **Questions go up, not out.** A lane never asks the user. It sends the coordinator its question and the options with `SendMessage`, and keeps working on what is not blocked. The coordinator answers from the request and the repo rules when it can. Otherwise it asks the user one consolidated question here, with the lane named, and passes the answer down.
-- **Status comes here.** The coordinator keeps the ledger table (`dispatch-loop.md`), reprints it on every state change, and answers "status?" or `/paralel status` with it plus the monitor view. Each lane reports a merge or a block to the coordinator, who verifies it with one call (`lanes.md`, Phase 4) and tells the user in one line.
+- **One rule for questions.** A lane puts no question to the user. It decides by `~/.claude/CLAUDE.md`, "Stop or decide". A case of "Stop and ask" becomes a decision record and the lane ends `needs-you`. The coordinator shows the open records here in one block, with the lane named.
+- **Status comes here.** The coordinator keeps the ledger table (`dispatch-loop.md`), reprints it on every state change, and answers "status?" or `/paralel status` with it plus the monitor view. It reads each lane's state (the lane tool, the ledger, `gh`), verifies a merge with one call (`lanes.md`, Phase 4) and tells the user in one line.
 - **The user opens no lane.** A lane session exists, and the app lists it, but nothing needs the user there. Start lanes with the coordinator's permission mode when the start tool allows it, so a lane does not stop on a prompt that only the user can answer. If a lane does stop on a prompt, the coordinator says which lane and what it needs, in one line.
-- **Closing.** When the work is done, the coordinator gives one summary and offers one line: archive the finished lane sessions. It archives only on the user's yes.
+- **Closing.** When the work is done, the coordinator gives one summary and archives the finished lane sessions (`lanes.md`, Phase 5).

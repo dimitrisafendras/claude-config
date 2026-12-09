@@ -12,7 +12,7 @@ A web lane (dev server) and a mobile lane (simulator, Metro) are heavy. A backen
 
 ## Claim before you start
 
-For each row of the lane, run `bash ~/.claude/claims.sh claim <board>:<ticket> --owner <lane name> --note "<title>"` before `start_session`. The key is the board name of the extra source file and the ticket id. A row that returns exit 1 is not in the lane: another session owns it. Name that owner in the plan and start the lane with the other rows. If `start_session` fails, release the claims of that lane at once. The lane renews each claim with a heartbeat and releases it at the end (`paralel`, `lane-loop.md`, "The claim").
+For each row of the lane, run `bash ~/.claude/claims.sh claim <board>:<ticket> --owner <lane name> --note "<title>"` before `start_session`. The key is the board name of the extra source file and the ticket id. A row that returns exit 1 is not in the lane: another session owns it. Name that owner in the plan and start the lane with the other rows. If `start_session` fails, release the claims of that lane at once. The lane renews each claim and releases it at the end (`paralel`, `lane-loop.md`, "Register the lane").
 
 ## Start each lane
 
@@ -26,13 +26,13 @@ The brief holds:
 2. The lane's plan rows with links, sizes, models and the "why" column, so the session does not fetch or rank again.
 3. The board owner, and the rules of the extra source's file in `~/.claude/start-work.d/` about keeping its items current.
 4. The cap: at most two work agents at once in that session.
-5. What done means: each row merged into the lane's feature branch, verified in the app (browser or simulator) or marked not verifiable with the reason, the PR's CI green, and a closing report with a state for each row.
-6. Report each row state change to the coordinator in one line (row number, state, PR, CI). Do not write to the Work Monitor.
+5. What done means: the lane finishes each row alone, to `done` or `needs-you` (`paralel`, `lane-loop.md`), with a closing report with a state for each row.
+6. Register the lane with the tool `mcp__ops-board__lane` and update it at each row state change. Without the tool, report each change to the coordinator in one line (row number, state, PR, CI). Do not write to the Work Monitor.
 
 ## Coordinate
 
 - Keep the monitor current from the session reports (see SKILL.md, "Work Monitor"). Check a claimed merge with `gh pr view` before you write it.
 - Relay the user's reorders or drops to the session that owns the row, with `SendMessage` to its `local_…` id.
-- Answer a session's question, or bring it to the user.
+- A lane decides by `~/.claude/CLAUDE.md`, "Stop or decide". Show its open decision records to the user.
 - A shared contract (`libs/`, an API used by two lanes): change it first in its own PR from the coordinator, then tell the lanes when it merges. No lane edits it.
 - If `start_session` is refused, say so and run the lanes one at a time in this session, most urgent first.

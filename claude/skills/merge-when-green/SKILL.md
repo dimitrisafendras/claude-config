@@ -23,7 +23,7 @@ A PR gets the merge when all of these hold:
 5. It is not a production release. A `v*` release tag, a PR to a production branch and a release PR stay manual.
 6. The kill switch `~/.claude/autonomy.off` does not exist.
 
-The repo's own harness decides the rest: its branch protection (rule 3) and its own instruction files (`CLAUDE.md`, `AGENTS.md`, step 4). Never use `--admin`, unless the repo's own files say so. Merge with squash and delete the branch, unless the repo does not allow squash.
+When a merge stops and when it goes on is in `~/.claude/CLAUDE.md`, "Stop or decide": a green, clean, own PR merges with no question. The repo's own harness decides the rest: its branch protection (rule 3) and its own instruction files (`CLAUDE.md`, `AGENTS.md`, step 4). Never use `--admin`, unless the repo's own files say so. Merge with squash and delete the branch, unless the repo does not allow squash.
 
 `gh pr merge` is a permission check of Claude Code, and no mod of this setup answers it. The session asks the person, unless the person's own settings allow the command.
 

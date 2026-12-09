@@ -18,7 +18,7 @@ Follow a change after the merge: deploy, verify, release.
 - **Read-only in the app.** No data changes, unless a test-plan item needs test data. Then use marked test data and say what was created.
 - **Sign-in is the user's job.** At a login page stop and ask. Never enter passwords or codes. In a loop run, end `needs-you` with a decision record instead of a question.
 - **No sleep loop.** One background `gh run watch <id> --exit-status`.
-- Do not merge here. If the PR is open, say so and stop (`/paralel` finishes it; the merge rule of the repo applies).
+- Do not merge here. If the PR is open, say so and stop (its lane finishes it; the one merge rule is in `merge-when-green`).
 
 ## Steps
 
@@ -30,7 +30,7 @@ Follow a change after the merge: deploy, verify, release.
 
 ## Evidence and the loop
 
-Attach the evidence to the ticket: the table below, the run link and a screenshot for each failed item. Set the `next` field of the ticket row ("staging verify running", "verified, ticket closes"). `verified` closes the ticket and lets `cleanup` run for the lane. A failed deploy or a failed item ends the lane `needs-you` with a decision record (options: fix forward, revert; irreversible: false).
+Attach the evidence to the ticket: the table below, the run link and a screenshot for each failed item. Set the `next` field of the ticket row ("staging verify running", "verified, ticket closes"). `verified` closes the ticket and lets `cleanup` run for the lane. A failed deploy is a fix try on a follow-up PR, and a failed item is a new row of the lane (the end game of a lane: `paralel`, `references/lane-loop.md`). After 3 fix tries the lane ends `needs-you` with a decision record (options: fix forward, revert; reversible).
 
 ## Report
 

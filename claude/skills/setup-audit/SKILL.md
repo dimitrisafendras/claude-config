@@ -27,7 +27,7 @@ Check the claude-config repo (its main checkout: the path in `~/.claude/claude-c
    3. Quality: skill size, description length, shellcheck, stale text, routine template drift.
    4. INFO: missing `model` or `effort`, open PRs.
 4. For each finding give a fix in one line (the command or the edit). Do not run it.
-5. Ask whether to apply any fix. Apply only the ones the user names.
+5. Apply no fix: this skill is read-only. The user names the fixes to apply in a new turn.
 
 ## Report
 

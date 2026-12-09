@@ -10,7 +10,7 @@ These sub-points belong to step 6 of the core loop in `../SKILL.md` (full text: 
    - **Then:**
      - No CONFIRMED findings: merge the sub-branch into the feature branch (see "Merging a sub-branch in" in `branches-and-worktrees.md`) and relay.
      - CONFIRMED findings: send them to the **same** author agent with `SendMessage`, so it fixes them with its context intact (spawn a fresh one only if it's gone). Then have the delta re-reviewed by resuming the **original** reviewer with `SendMessage`, which still holds its first pass.
-     - PLAUSIBLE only: relay them to the user alongside the result and let them decide.
+     - PLAUSIBLE only: merge, and list them in the PR body under "Not confirmed", so the PR reviewer sees them. The merge into the feature branch can be undone.
    - **Skip the gate only** for changes you made yourself in one or two commands and can see in full, like a re-authored cherry-pick of an already-reviewed diff. Say so when you relay.
 
 ## Done criteria and evidence

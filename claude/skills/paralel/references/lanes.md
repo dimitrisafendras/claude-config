@@ -1,6 +1,6 @@
 # Lanes: several independent pieces at once
 
-The plan in `plan-the-fan-out.md` decides when lanes are needed; read this once it does. Read it when the work has several independent lanes (an epic, a list of tickets, a refactor plan). Each lane gets one nested session; this session is the coordinator. Throughput comes from parallel lanes; safety comes from lanes that never touch the same files, a reviewer on every change, and one coordinator who owns the order of merges.
+The plan in `plan-the-fan-out.md` decides when lanes are needed; read this once it does. Read it when the work has several independent lanes (an epic, a list of tickets, a refactor plan). Each lane gets one nested session that finishes its work alone (`lane-loop.md`); this session is the coordinator, which plans and reads. Throughput comes from parallel lanes; safety comes from lanes that never touch the same files and a reviewer on every change.
 
 Before every spawn, apply `memory-budget.md`. Why lanes are cut this way: `why-this-exists.md`.
 
@@ -34,16 +34,16 @@ For each lane, in one message (call `mcp__ccd_session__mark_chapter` first when 
 
 - `initiation: "user_asked"` (running `/paralel` is the ask), `context: "fresh"`, `use_worktree: true`, a plain `branch_name`, a short `name`, and the `model` that the plan names for this lane (default `sonnet`; `plan-the-fan-out.md`, section 3).
 - **`prompt`**, the brief:
-  - The user manages only the coordinator. Never ask the user a question and never wait for the user: when blocked or unsure, `SendMessage` the coordinator with the question and the options, then continue with what is not blocked. The same for a tool call that is refused or needs a prompt: do not retry it and do not wait; send the coordinator the exact action and the reason.
+  - The user manages only the coordinator. A lane puts no question to the user and never waits for the user. Decide by `~/.claude/CLAUDE.md`, "Stop or decide": a case of "Decide and record" is yours to take; a case of "Stop and ask" becomes a decision record and `needs-you`. A tool call that is refused or needs a prompt: do not retry it and do not wait; send the coordinator the exact action and the reason, then continue with what is not blocked.
   - Models: the `automodel` mod, when installed, picks the model and effort for each of your turns. Do not set a fixed `/model` and do not fight it. Your agents are different: each one gets the explicit model and effort from your sizing, and that choice wins over `automodel`.
-  - Report to the coordinator with `SendMessage` at each state change (agent started, sub-branch merged, PR opened, CI result, merged, blocked), and at least every 20 minutes while you work. Never poll CI or sleep to wait for it when the CI watcher is installed.
-  - **Open the PR and fix it until CI is green** (`keep-it-running.md`, 7): open it when the check passes and the reviewer is clean, fix each real CI failure from its log (3 rounds for one check, 6 for the PR), re-run an infrastructure failure once, never bypass or weaken a check, and report `ready` only when every required check is green on the head commit. Do not merge by hand: the merge turn of `merge-when-green` merges the PR.
+  - Register the lane with the tool `mcp__ops-board__lane` (`claim`, then `update` at each state change, `release` at the end). If the tool is absent, use `bash ~/.claude/claims.sh` and the ledger file as before, and report each state change to the coordinator with `SendMessage`. Never poll CI or sleep to wait for it.
+  - **Finish alone** (`lane-loop.md`): PR, CI fixes (at most 3 fix tries for each PR), merge turn, deploy check, staging verify, ticket close, cleanup. Do not wait for the coordinator, and do not merge by hand: the merge turn of `merge-when-green` merges the PR.
   - **Done criteria and the check** (from the coordinator's plan): before any edit, call the tool `mcp__verify-gate__set` with the check command and the one-line criteria. Never edit, skip or weaken the check. Report `review` only after the check passes, and put the command and its result in the PR body (`keep-it-running.md`, 6).
   - **Environment first** (only when the plan marked the lane `env`): invoke the lane's environment skill before any work: `start-web-dev` for web, `start-mobile-dev` for mobile. It boots the dev server or simulator from this lane's worktree, opens the app and returns. It starts nothing else: you are the dispatcher of this lane. A backend, docs or infra lane has no `env`: skip this.
   - First line: you are a **lane**. Invoke `/paralel`, skip step 0 (do not start sessions of your own) and work in dispatcher mode, with subagents on `<feature>--<sub>` sub-branches and a separate risk-sized reviewer before each merge.
   - The memory rules: agents as the coordinator's plan says for this lane (default one running subagent, at most 3 on disjoint paths), `mem-budget.sh` before every heavy job, targeted tests locally, dev servers stopped when done.
   - The lane's items with ticket ids, in order, and which can run in parallel inside the lane.
-  - Done = each item is a main task with its own PR from a plain-named feature branch cut from `origin/main` (never a `claude/` branch). The lane's subagents work on sub-branches of it and never open PRs. The PR stays a draft until the item is complete (`finishing-ci-and-merge.md`), then is marked ready and merged by the merge turn of `merge-when-green` when every check is green and the reviewer has no open CONFIRMED findings. The ticket moves in progress → in review → done, and the lane reports the merge to the coordinator via `SendMessage`.
+  - Done = each item is a main task with its own PR from a plain-named feature branch cut from `origin/main` (never a `claude/` branch). The lane's subagents work on sub-branches of it and never open PRs. The lane ends `done` or `needs-you` (`lane-loop.md`, "The end state").
 - **`background`**: the repo and its rules (CLAUDE.md: no AI attribution, root installs, no `--legacy-peer-deps`, required checks unfiltered), who owns the lockfile, the PR cap, what the other lanes are doing (so they stay out), standing user rules (e.g. a designer's UI wins over ours; never touch a named repo, flag or release tag).
 
 Then, in this session, dispatch any coordinator-owned item to a background subagent (`Agent`, `run_in_background: true`, explicit model and effort) under the dispatcher rules in `../SKILL.md`, so the coordinator is never idle-waiting.
@@ -52,11 +52,12 @@ Tell the user in a few lines: which lanes started, what each owns, what the coor
 
 ## Phase 4: Coordinate until done
 
-- **Merge order:** when two lanes' PRs touch the same files after all (it happens: shared components, CI), merge one, then tell the other lane to merge `origin/main` and resolve, keeping the merged side's intent (a designer's UI always wins).
+The coordinator reads; the lanes act. It does not merge, close a ticket or clean up for a lane.
+
+- **Merge order:** when two lanes' PRs touch the same files after all (it happens: shared components, CI), the first green PR merges. Tell the other lane to merge `origin/main` and resolve, keeping the merged side's intent (a designer's UI always wins).
 - **Shared contracts:** a lib or backend change another lane depends on lands first; message the dependent lane once it is on `main`.
 - **Lane reports are claims:** verify a "merged" with `gh pr view <n> --json state,mergeCommit` before relaying.
 - **Blocked lanes:** a lane blocked by a hook or permission it can't clear: take the piece over with a subagent here (check its saved WIP branch first) and tell the lane to drop it. Never run something a lane was refused by its permission check without the user's own go-ahead.
-- **Merging:** the coordinator runs the `merge-when-green` rules for any reviewed, green PR from the work, without asking. It never pushes release tags, flips feature flags, or bulk-deletes anything on its own.
 - **Relay** each merge to the user in one line with the PR link; keep a running table (lane, item, PR, state) and reprint it when asked "status?".
 - **Metrics:** if the work promises a measurable gain, have one lane own measuring before/after and publish it (an Artifact page), updated after each merge.
 
@@ -64,12 +65,11 @@ Tell the user in a few lines: which lanes started, what each owns, what the coor
 
 When every item is merged: run (or have a lane run) the final audit item against the epic's "Done when", fix what it finds, move the epic to done, give the user one summary (PRs, what moved, what is left and why), then clean up:
 
-1. **Sweep each lane.** Run the wind-down sweep of `cleaning-up-worktrees.md` for every lane's feature branch: no orphan sub-branch worktrees, no unmerged sub-branch (never `--force`, never `-D`).
-2. **Remove the lane worktrees and branches** of every merged PR, with the `cleanup` skill rules (clean, pushed, merged only; never delete a remote branch).
-3. **Stop what you started:** dev servers, simulators, Metro, background shells.
-4. **Archive the lane sessions** with one line to the user. Archive only on their yes, and never delete a session.
-5. **Mark the ledger** `done, cleaned` per lane, and print it one last time.
-6. **Propose rule updates.** List each mistake that a lane repeated or that you corrected twice, with one proposed line for the repo's `CLAUDE.md` (or a hook). Change nothing without the user's yes.
+1. **Check each lane's cleanup.** Each lane removed its own worktree and branch (`lane-loop.md`, stage 10). Run the wind-down sweep of `cleaning-up-worktrees.md` for leftovers: no orphan sub-branch worktrees, no unmerged sub-branch (never `--force`, never `-D`). Remove a merged leftover with the `cleanup` skill rules (clean, pushed, merged only; never delete a remote branch).
+2. **Stop what you started:** dev servers, simulators, Metro, background shells.
+3. **Archive the finished lane sessions** with the `cleanup` skill rules, and record it (decide and record). Never delete a session.
+4. **Mark the ledger** `done, cleaned` per lane, and print it one last time.
+5. **Propose rule updates.** List each mistake that a lane repeated or that you corrected twice, with one proposed line for the repo's `CLAUDE.md` (or a hook). Do not change a rule file yourself.
 
 A lane that is not merged keeps its worktree and its session. Say so in the summary.
 
@@ -81,5 +81,5 @@ A lane that is not merged keeps its worktree and its session. Say so in the summ
 | Lockfile conflicts every merge | More than one lane changes deps | One lane owns deps; others regenerate at the root after merging main |
 | A lane pushes from `claude/...` | Worktree default branch name | Lanes create plain feature branches from `origin/main`; never push the worktree branch |
 | A lane's agent can't write files | Cross-worktree write hook | Agent enters its own worktree (`EnterWorktree`) or the coordinator takes the piece |
-| PRs pile up unopened | Repo PR cap | Lanes queue; coordinator merges green ones promptly to free slots |
+| PRs pile up unopened | Repo PR cap | Lanes queue; `ci-watch` merges green ones at once, which frees slots |
 | The desktop app runs out of memory | Too many sessions or parallel test suites | Archive finished sessions, cap lanes and agents by `mem-budget.sh`, targeted tests locally; resume lanes from their pushed WIP |

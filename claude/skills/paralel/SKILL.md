@@ -10,7 +10,7 @@ A project can have its own dispatcher skill. Its extra source file in `~/.claude
 
 **This skill is the only place that decides how work is done:** the lanes, the surface of each lane (web, mobile, backend, infra) and its environment. An intake skill (`start-work`) gives it rows and decides nothing more. An environment skill makes one app run and visible, then returns: it does not plan, dispatch, start sessions or merge. The calls go one way (`~/.claude/layers.conf`).
 
-Once invoked, this stays on for the session. This session is the **dispatcher**: it sizes each request, sends it to a background agent and answers the user at once. It does not do the work. It owns the branches and the merges.
+Once invoked, this stays on for the session. This session is the **dispatcher**: it sizes each request, sends it to a background agent and answers the user at once. It does not do the work. It owns the branches and the merges of sub-branches. A PR to `main` merges in the lane's merge turn (`references/lane-loop.md`).
 
 ## Hard rules
 
@@ -24,11 +24,11 @@ Once invoked, this stays on for the session. This session is the **dispatcher**:
 
 ## Step 0: plan the fan-out
 
-Before the first dispatch, the coordinator plans the fan-out. By default every ticket and every unique task gets its own new session, and each session gets as many agents as it has independent subtasks. Read `references/plan-the-fan-out.md`, print the plan in one block and act. Do not wait for approval, except where that file says to ask. A lane session skips this step.
+Before the first dispatch, the coordinator plans the fan-out. By default every ticket and every unique task gets its own new session, and each session gets as many agents as it has independent subtasks. Read `references/plan-the-fan-out.md`, print the plan in one block and act. Do not wait for approval. A lane session skips this step.
 
 ## One session for the user
 
-The user manages **one** session: this one. Lane sessions are internal. A lane never asks the user anything; it messages the coordinator, who answers or relays one question. The coordinator reports every lane's state here, and the user never has to open a lane. Details: `references/plan-the-fan-out.md`.
+The user manages **one** session: this one. Lane sessions are internal and finish alone. A lane puts no question to the user. When to stop and when to decide is in one place: `~/.claude/CLAUDE.md`, "Stop or decide". The coordinator plans, reads every lane's state and reports it here; the user never has to open a lane. Details: `references/plan-the-fan-out.md`.
 
 ## Which mode
 
@@ -45,11 +45,11 @@ The user manages **one** session: this one. Lane sessions are internal. A lane n
 3. **Place it:** a code task goes on a sub-branch. An agent on the same ticket gets a `SendMessage`. Parallel agents get disjoint paths.
 4. **Spawn** with `Agent`, `run_in_background: true`, an explicit `model`, an explicit `effort` and the prompt template.
 5. **Tell the user in one line** (what, model and effort, branch, why). Take the next request.
-6. **Review**, then merge and remove the sub-branch (rule 5). The lane then opens its PR and fixes it until CI is green (`references/keep-it-running.md`, 7).
+6. **Review**, then merge and remove the sub-branch (rule 5). The lane then runs its end game alone: PR, CI, merge turn, deploy, verify, close, cleanup (`references/lane-loop.md`).
 7. **Relay the outcome** with evidence. Check "green" or "merged" with one call first.
 8. **Escalate one step only on evidence:** first the effort, then the tier.
-9. **After a merge, deploy and verify:** the `deploy` skill starts by itself from `ci-watch`; a ticket is done only after `verified` (`references/keep-it-running.md`, 4).
-10. **Clean up at the end:** sweep orphan worktrees, remove merged lane worktrees and branches, stop what you started, offer to archive the lane sessions (`references/lanes.md`, Phase 5; `references/cleaning-up-worktrees.md`).
+9. **After a merge, deploy and verify:** the `deploy` skill starts by itself from `ci-watch`; a ticket is done only after `verified` (`references/lane-loop.md`).
+10. **Clean up at the end:** sweep orphan worktrees, remove merged lane worktrees and branches, stop what you started, archive the finished lane sessions (`references/lanes.md`, Phase 5; `references/cleaning-up-worktrees.md`).
 
 Reprint the ledger table on every state change (`references/dispatch-loop.md`) and write it to the ledger file first, so a crash or a compaction cannot lose it. Keep the ticket board current.
 
@@ -57,11 +57,11 @@ Each lane has done criteria and a check that it must pass (`keep-it-running.md`,
 
 ## Lane loop
 
-Each lane is a loop with no person in it: work → PR → reviewer → fix red CI and conflicts (at most 3 automatic tries for each PR) → merge on green (`merge-when-green`) → deploy check → verify on staging → close the ticket → `cleanup`. `ci-watch` wakes the lane at each CI event. Each lane writes the `next` field of its ticket row (up to 90 characters: what happens next and when). Each lane ends `done` or `needs-you`. Check the kill switch first (`bash ~/.claude/autonomy.sh check`). Stages and limits: `references/lane-loop.md`. A person is still needed for: a production release (a release tag), any message to other people, money, secrets, sign-ins and destructive data actions. These only become decision records. `/autonomy run lane <ticket>` runs one lane loop now.
+Each lane is a loop with no person in it, and it finishes alone: work → PR → reviewer → fix red CI and conflicts (at most 3 fix tries for each PR) → merge turn (`merge-when-green`) → deploy check → verify on staging → close the ticket → `cleanup`. `ci-watch` starts each turn. The lane registers itself with the tool `mcp__ops-board__lane`. Each lane ends `done` or `needs-you`. The one statement of these stages and limits: `references/lane-loop.md`. `/autonomy run lane <ticket>` runs one lane loop now.
 
 ## Decisions
 
-A lane that cannot go on writes one decision record (JSON) in its ticket and in its report, then ends `needs-you`:
+A lane that meets a case of "Stop and ask" (`~/.claude/CLAUDE.md`, "Stop or decide") writes one decision record (JSON) in its ticket and in its report, then ends `needs-you`. A case of "Decide and record" gets a record too, resolved at once, and the lane goes on. Write records with `bash ~/.claude/decisions.sh`:
 
 ```json
 {"id": "d-0001", "ticket": "SN-123", "question": "Release v1.4 to production?", "options": ["release now", "wait"], "default": "wait", "deadline": "2026-11-26T09:00:00Z", "reversible": true}
@@ -79,15 +79,14 @@ With the argument `status`, dispatch nothing and plan nothing. If this session h
 ## References
 
 - `references/plan-the-fan-out.md`: the step 0 decision: stay or start sessions, agents per session. Read first on every request.
-- `references/keep-it-running.md`: lane permission mode and refused actions, the ledger file and resume, silent and dead lanes, deploy after merge, the mods, the check of each lane, the PR and CI loop. Read when you start the first lane and when a lane stops, goes silent or merges.
+- `references/keep-it-running.md`: lane permission mode and refused actions, the ledger file and resume, silent and dead lanes, the mods, the check of each lane. Read when you start the first lane and when a lane stops, goes silent or merges.
 - `references/dispatch-loop.md`: the full loop and the ledger format. Read on the first dispatch.
 - `references/sizing-tiebreakers.md`: the rubric with the effort of each tier, tie-breakers, agent types. Read when you size a task.
 - `references/prompt-template.md`: the agent prompt. Read before every spawn.
 - `references/review-protocol.md`: reviewer size, input, findings. Read before each reviewer.
 - `references/branches-and-worktrees.md`: feature branch, sub-branches, merging, hot files. Read before the first branch.
 - `references/cleaning-up-worktrees.md`: removal commands, refusals, wind-down sweep. Read before the first merge and at wind-down.
-- `references/lane-loop.md`: the lane loop: stages, limits, `next`, the end states. Read when a lane starts or wakes.
-- `references/finishing-ci-and-merge.md`: leaving draft, watching CI, the checks before the merge turn. Read when CI runs or a merge is near.
+- `references/lane-loop.md`: the end game of a lane, the only statement of it: registration, stages from the PR to the cleanup, fix tries, `next`, the end states. Read when a lane starts or wakes, and when CI runs.
 - `references/keep-the-board-current.md`: ticket statuses and comments (canonical). Read when a ticket is involved.
 - `references/guardrails-detail.md`: guardrails that never relax. Read before the first prompt and any outward action.
 - `references/lanes.md`: gather, cut lanes, start sessions, relay shared contracts, close. Read for several lanes.

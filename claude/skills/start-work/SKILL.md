@@ -48,7 +48,7 @@ Else start at stage 1.
 
 Collect the sources in parallel:
 
-- **PRs** (from the script): keep a PR when CI is `red`, `conflict` is true, or `review` is `CHANGES_REQUESTED`. A green, approved, non-draft PR becomes a "ready to merge" row (the user merges, or the merge rules of the dispatcher skill apply). Other PRs (waiting for review, CI pending) go into one summary line, not into rows.
+- **PRs** (from the script): keep a PR when CI is `red`, `conflict` is true, or `review` is `CHANGES_REQUESTED`. A green, approved, non-draft PR becomes a "ready to merge" row (ci-watch merges it by the one rule of `merge-when-green`). Other PRs (waiting for review, CI pending) go into one summary line, not into rows.
 - **Extra sources**: one per file of the scope in `~/.claude/start-work.d/`, as that file says. Merge a ticket and a PR into one row when the PR title, branch or link carries the ticket id.
 
 Update the day document: `phase: "inbox"`.
