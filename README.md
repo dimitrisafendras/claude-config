@@ -42,6 +42,7 @@ The setup runs four flows as loops with no person in them. Details: `docs/flows.
 | Part | Where | What |
 |---|---|---|
 | Answer format | `claude/CLAUDE.md`, `claude/output-styles/ste.md` | All answers in ASD-STE100 Simplified Technical English |
+| Ship loop | `claude/CLAUDE.md` | After your go-ahead to ship a change: PR, fix red CI, merge on green, confirm the deploy, then one report |
 | Profile rules | `profiles/<name>/profile.md` | Linked to `~/.claude/profile.md`; the core `CLAUDE.md` imports it |
 | Settings | `claude/settings.json` (+ the profile's `settings.json`) | Plugins, output style, effort, permissions; merged on install |
 | Start the day | `claude/skills/start-work` | `/start-work`: housekeeping of every project in `~/Projects`, inbox (PRs, plus extra sources from the profile), one plan, then starts the work for tickets that are not blocked and not needs-you, Work Monitor |
