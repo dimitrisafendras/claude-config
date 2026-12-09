@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { dayOf, deployOf, nextMidnight, ticketOf, verdictOf } from '../hooks/register'
+import { dayOf, deployOf, isFlaky, nextMidnight, parseFlaky, ticketOf, verdictOf, VERIFY_RE } from '../hooks/register'
 import { autoMergeDecision, methodFor, productionReason, type MergeInput } from '../hooks/merge-rules'
 
 const run = (name: string, conclusion: string | undefined, startedAt: string, status = 'COMPLETED') => ({
@@ -54,6 +54,34 @@ test('the day of the cap is local, and resets at the next local midnight', () =>
   expect(dayOf(t)).toBe('2026-11-25')
   expect(new Date(nextMidnight(t)).getTime()).toBe(new Date(2026, 10, 26, 0, 0).getTime())
   expect(dayOf(new Date(nextMidnight(t)).getTime())).toBe('2026-11-26')
+})
+
+test('parseFlaky reads repos and patterns; a pattern with no repo is for every repo', () => {
+  expect(parseFlaky('')).toEqual([])
+  expect(parseFlaky('o/r: e2e*, smoke tests; acme/*: flaky-*\nbuild: linux')).toEqual([
+    { repo: 'o/r', patterns: ['e2e*', 'smoke tests'] },
+    { repo: 'acme/*', patterns: ['flaky-*'] },
+    { repo: '*', patterns: ['build: linux'] },
+  ])
+  expect(parseFlaky('*: lint')).toEqual([{ repo: '*', patterns: ['lint'] }])
+})
+
+test('isFlaky matches the check name of the repo, with * as any text and no case', () => {
+  const rules = parseFlaky('O/R: e2e*; acme/*: smoke; *: build: linux')
+  expect(isFlaky(rules, 'o/r', 'E2E (chrome)')).toBe(true)
+  expect(isFlaky(rules, 'o/r', 'unit e2e')).toBe(false)
+  expect(isFlaky(rules, 'x/y', 'e2e')).toBe(false)
+  expect(isFlaky(rules, 'acme/web', 'smoke')).toBe(true)
+  expect(isFlaky(rules, 'acme/web', 'smoke tests')).toBe(false)
+  expect(isFlaky(rules, 'x/y', 'build: linux')).toBe(true)
+  expect(isFlaky(parseFlaky('o/r: a.b(c)'), 'o/r', 'a.b(c)')).toBe(true)
+  expect(isFlaky(parseFlaky('o/r: a.b'), 'o/r', 'axb')).toBe(false)
+})
+
+test('the verify turn is found by its text, also with text before it', () => {
+  expect(VERIFY_RE.exec('ci-watch: verify o/r#5 on staging. The deploy run')?.slice(1)).toEqual(['o/r', '5'])
+  expect(VERIFY_RE.exec('<context>notes</context>\n\nci-watch: verify a.b/c-d#12 on staging.')?.slice(1)).toEqual(['a.b/c-d', '12'])
+  expect(VERIFY_RE.exec('ci-watch: close and clean up after o/r#5.')).toBe(null)
 })
 
 // ---------- autoMergeDecision: may ci-watch merge this PR by itself? ----------

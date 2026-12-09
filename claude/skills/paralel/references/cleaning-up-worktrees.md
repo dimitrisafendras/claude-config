@@ -29,8 +29,8 @@ git ls-remote --exit-code --heads origin feature/<topic>--<sub> \
 git worktree prune
 ```
 
-- **If (a) fails for either tip, stop.** The sub-branch has work that is not in the feature branch: commits after the reviewed head, or commits the agent did not push. Remove nothing. Look at what is missing (`git log origin/feature/<topic>..feature/<topic>--<sub>`), then have it reviewed and merged, or ask the user.
-- **If (b) refuses**, the tree has changes. Look at them (`git -C <path> status --short`, `git -C <path> log @{u}..`). Do not use `--force`: send uncommitted or unpushed work back to the author agent, or ask the user. Never force a tree with unpushed commits.
+- **If (a) fails for either tip, stop.** The sub-branch has work that is not in the feature branch: commits after the reviewed head, or commits the agent did not push. Remove nothing. Look at what is missing (`git log origin/feature/<topic>..feature/<topic>--<sub>`), then have it reviewed and merged. If you cannot, keep the worktree, record it (decide and record) and name it in the summary.
+- **If (b) refuses**, the tree has changes. Look at them (`git -C <path> status --short`, `git -C <path> log @{u}..`). Do not use `--force`: send uncommitted or unpushed work back to the author agent, or keep the worktree and name it in the summary. Never force a tree with unpushed commits.
 - **`-d`, not `-D`, in (c).** `-d` refuses a branch with commits that are neither merged nor pushed, and that refusal is the safety net. After the `--no-ff` merge and the push, the sub-branch tip is in the feature branch, so `-d` succeeds. If it refuses, treat it like a failed (a).
 - **A sub-branch with no remote** (the agent never pushed it) skips (d). That case normally fails (a) first.
 - Then update the ledger: `--<sub>: merged, worktree removed`.
@@ -52,4 +52,4 @@ Once the feature PR shows as merged (`gh pr view <n> --json state`): run the swe
 
 ## Only remove what this session created
 
-Before removing anything, read `git worktree list --porcelain` and check that the worktree's branch is one you created or one an agent you spawned created (it's in the ledger). Leave every other worktree alone: another session's, one serving someone's dev server, an `agent-*` tree you didn't spawn, an orphan sub-branch from an earlier session. List those for the user with branch and size (`du -sh <path>`) and let them decide.
+Before removing anything, read `git worktree list --porcelain` and check that the worktree's branch is one you created or one an agent you spawned created (it's in the ledger). Leave every other worktree alone: another session's, one serving someone's dev server, an `agent-*` tree you didn't spawn, an orphan sub-branch from an earlier session. List those in the summary with branch and size (`du -sh <path>`), and leave them.

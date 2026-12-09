@@ -21,7 +21,7 @@ The board should show where each task really stands, so someone who only looks a
 - **The scope moved.** Part of the ticket was dropped, split off into a new ticket (link it), or more was done than it asked for. Say what changed and why.
 - **The implementation diverged** from what the ticket or its design described. It took a different approach, layer, data model or API shape than written, or a stated assumption turned out wrong. Say what was built instead and why. A reviewer reading the ticket against the PR should not be surprised.
 - **It's blocked.** Name the blocker and what unblocks it.
-- **A decision is needed** from the user or a teammate. Ask the question. Don't guess.
+- **A decision is needed:** a case of "Stop and ask" in `~/.claude/CLAUDE.md`. Put the question in the comment. Don't guess.
 - **Verification couldn't be done or failed** (see the dev skills' verify sections), or something is still outstanding after **done**: a deploy step, a migration to apply by hand, a flag to switch, a follow-up ticket.
 - **A triage verdict with no code change.** The comment is the result. The status stays where it is for the user to decide.
 
