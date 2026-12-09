@@ -49,7 +49,24 @@ type World = {
   me: string | undefined
   /** What `gh repo view --json squashMergeAllowed,...` gives; undefined: gh fails. */
   repo: { squashMergeAllowed: boolean; mergeCommitAllowed: boolean; rebaseMergeAllowed: boolean } | undefined
+  /** True: ~/.claude/decisions.sh exists. */
+  script: boolean
+  /** The argv of each `decisions.sh add` call, after `add`. */
+  decisions: string[][]
+  /** The event lines written to ~/.claude/autonomy/events.jsonl. */
+  events: Record<string, unknown>[]
+  /** Runs inside prompt.submit, before it answers: the real engine can start (and end) the turn there. */
+  onSubmit?: (text: string) => Promise<void>
+  /** A drop reason: another mod drops each prompt (for example the shared cap of memory-governor). */
+  drop?: string
+  /** True: the event write throws (a full disk, no bash). */
+  eventsFail?: boolean
+  /** The plugin store, shared by every session. A test writes to it as another session would. */
+  store: Map<string, unknown>
 }
+
+/** The paths of the engine can use `\` on Windows. */
+const slash = (p: string) => p.split('\\').join('/')
 
 function world(on: On, opts: { now?: number; store?: Record<string, unknown> } = {}): World {
   const w: World = {
@@ -63,10 +80,28 @@ function world(on: On, opts: { now?: number; store?: Record<string, unknown> } =
     bash: { result: { stdout: 'ok', stderr: '', interrupted: false } },
     me: 'me',
     repo: { squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: false },
+    script: false,
+    decisions: [],
+    events: [],
+    store: new Map(),
   }
-  mock.store(on, opts.store)
+  // The store of all sessions, as one file: a write keeps only what JSON keeps.
+  for (const [k, v] of Object.entries(opts.store ?? {})) w.store.set(k, v)
+  on('store.get', (_, e) => ({ value: w.store.get(e.key) }))
+  on('store.set', (_, e) => {
+    w.store.set(e.key, JSON.parse(JSON.stringify(e.value ?? null)) as unknown)
+    return { value: undefined }
+  })
+  on('store.delete', (_, e) => {
+    w.store.delete(e.key)
+    return { value: undefined }
+  })
+  on('store.keys', () => ({ value: [...w.store.keys()] }))
   mock.env(on, { HOME: '/home/me' })
-  on('fs.exists', (_, e) => ({ value: w.off && e.path === '/home/me/.claude/autonomy.off' }))
+  on('fs.exists', (_, e) => {
+    const p = slash(e.path)
+    return { value: (w.off && p.endsWith('/home/me/.claude/autonomy.off')) || (w.script && p.endsWith('/home/me/.claude/decisions.sh')) }
+  })
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -87,14 +122,27 @@ function world(on: On, opts: { now?: number; store?: Record<string, unknown> } =
     w.notes.push(e.text)
     return { value: { isSent: true as const, channel: 'terminal_bell' } }
   })
-  on('prompt.submit', (_, e) => {
+  on('prompt.submit', async (_, e) => {
+    if (w.drop !== undefined) return { drop: w.drop }
     w.prompts.push(e.text)
+    if (w.onSubmit) await w.onSubmit(e.text)
     return { text: e.text }
   })
   on('process.run', (_, e) => {
     const argv = [...e.argv]
     w.gh.calls.push(argv)
-    if (argv[0] !== 'gh') return { value: { exitCode: 1, stdout: '', stderr: 'no', isStdoutTruncated: false, isStderrTruncated: false } }
+    const done = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: exitCode ? 'no' : '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (argv[0] === 'git' && argv.includes('remote')) return done('git@github.com:o/r.git\n')
+    if (argv[0] === 'bash' && argv[1] === '-c' && argv[3] === 'ci-watch-event') {
+      if (w.eventsFail) throw new Error('disk full')
+      w.events.push(JSON.parse(argv[5] ?? '{}') as Record<string, unknown>)
+      return done()
+    }
+    if (argv[0] === 'bash' && slash(argv[1] ?? '').endsWith('/.claude/decisions.sh') && argv[2] === 'add') {
+      w.decisions.push(argv.slice(3))
+      return done(`${argv[4]}\n`)
+    }
+    if (argv[0] !== 'gh') return done('', 1)
     let r: Gh
     if (w.gh.rateLimited) r = { exitCode: 1, stdout: '', stderr: 'HTTP 403: API rate limit exceeded' }
     else if (argv[1] === 'run' && argv[2] === 'list') r = ok(w.gh.runs)
@@ -662,4 +710,300 @@ test('autoMerge: /ci-watch auto-merge <pr> off keeps one PR out', async ($, on) 
   expect(w.prompts).toEqual([])
   expect(w.toasts).toEqual(['o/r#5 is green'])
   expect(await list($)).toContain('(auto-merge off)')
+})
+
+// ---------- 0.7.0: the close step, the lease, flaky checks, turn accounting, decisions and events ----------
+
+const T0 = new Date(2026, 11, 9, 10, 0).getTime()
+
+test('loop: the verify turn that starts and ends inside prompt.submit (the real order) leads to the close turn', async ($, on) => {
+  const w = world(on)
+  w.gh.pr = MERGED
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  // The engine starts the turn before $.prompt.submit answers, so turn.start sees the store as it is then.
+  w.onSubmit = async text => {
+    if (!text.includes('ci-watch: verify')) return
+    await $.turn.start({ text, turnId: 't-verify' })
+    await $.turn.complete({ turnId: 't-verify', answer: 'verified on staging', durationMs: 1, isAborted: false, reason: 'answer' })
+  }
+  w.gh.runs = deployRun('completed', 'success')
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('ci-watch: verify o/r#5 on staging.')
+  w.onSubmit = undefined
+  await check($, w)
+  expect(w.prompts.length).toBe(2)
+  expect(w.prompts[1]).toContain('ci-watch: close and clean up after o/r#5. The verify turn ended.')
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.events.map(x => x.event)).toEqual(['watch-added', 'merged', 'verify-asked', 'closed'])
+})
+
+test('loop: a verify turn that does not end in 30 minutes starts the close turn, not verified, with one decision record', async ($, on) => {
+  const w = world(on, { now: T0 })
+  w.script = true
+  w.gh.pr = MERGED
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  w.gh.runs = deployRun('completed', 'success')
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  // No turn.start came for it (the turn never ran, or its text did not match).
+  await w.clock.advance(29 * 60_000)
+  expect(w.prompts.length).toBe(1)
+  // The poll every 90 s after the 30 minutes.
+  await w.clock.advance(3 * 60_000)
+  expect(w.prompts.length).toBe(2)
+  const close = w.prompts[1] ?? ''
+  expect(close).toContain('ci-watch: close and clean up after o/r#5. Not verified: the staging verify did not end in 30 minutes.')
+  expect(close).toContain('Do not close the ticket SN-12 as done.')
+  expect(close).toContain('ci-watch wrote the decision record ci-watch-o-r-5-verify-timeout')
+  expect(close).toContain('Run the `cleanup` skill rules for this lane')
+  expect(w.decisions.length).toBe(1)
+  const args = w.decisions[0] ?? []
+  expect(args.slice(0, 4)).toEqual(['--id', 'ci-watch-o-r-5-verify-timeout', '--ticket', 'SN-12'])
+  expect(args).toContain('a person verifies it')
+  expect(args[args.indexOf('--deadline') + 1]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
+  expect(await list($)).toContain('0 PR(s) watched')
+  // One more poll writes no second record and starts no second turn.
+  await w.clock.advance(5 * 60_000)
+  expect(w.prompts.length).toBe(2)
+  expect(w.decisions.length).toBe(1)
+
+  const names = w.events.map(x => x.event)
+  expect(names).toEqual(['watch-added', 'merged', 'verify-asked', 'verify-timed-out', 'closed'])
+  const ev = w.events[3] ?? {}
+  expect(Object.keys(ev)).toEqual(['ts', 'src', 'event', 'repo', 'pr', 'session', 'detail'])
+  expect(ev.src).toBe('ci-watch')
+  expect(ev.repo).toBe('o/r')
+  expect(ev.pr).toBe(5)
+  expect(ev.session).toBe('s1')
+  expect(String(ev.ts)).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+  expect((w.events[4]?.detail as { how?: string }).how).toBe('unverified')
+})
+
+test('loop: a verify turn that did not start puts the phase back, and the next poll asks again', async ($, on) => {
+  const w = world(on)
+  w.gh.pr = MERGED
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  w.gh.runs = deployRun('completed', 'success')
+  w.drop = 'dropped by another mod'
+  await check($, w)
+  expect(w.prompts).toEqual([])
+  expect(await list($)).toContain('o/r#5 merged, deploy watched')
+  w.drop = undefined
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('ci-watch: verify o/r#5 on staging.')
+})
+
+const OLD = {
+  sessionId: 's0',
+  repo: 'o/r',
+  number: 5,
+  url: 'https://github.com/o/r/pull/5',
+  title: 'Fix it',
+  addedAt: T0 - 3600_000,
+  checkedAt: T0 - 20 * 60_000,
+  leaseUntil: T0 - 60_000,
+  verdict: 'red',
+  signature: 'red:old',
+  tries: 2,
+}
+const claimOf = (w: World, key: string) => (w.store.get(key) as { claimBy?: string } | undefined)?.claimBy
+
+test('lease: an entry of an ended session is claimed at session start, then adopted with its fix-try count', async ($, on) => {
+  const legacy = { ...OLD, number: 7, url: 'https://github.com/o/r/pull/7', leaseUntil: undefined }
+  const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': OLD, 'watch/s0/o/r#7': legacy } })
+  w.gh.pr = redRun(778)
+  await $.session.start(START)
+  // Step 1 only: the claim. The entry moves after a second read, at least one minute later.
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(claimOf(w, 'watch/s0/o/r#5')).toBe('s1')
+
+  await w.clock.advance(90_000)
+  expect(w.store.get('watch/s0/o/r#5')).toBeUndefined()
+  const shown = await list($)
+  expect(shown).toContain('o/r#5 red (fix try 3 of 3, adopted from an ended session)')
+  // An entry with no lease (from before 0.7.0) is not adopted.
+  expect(shown).not.toContain('o/r#7')
+  expect(claimOf(w, 'watch/s0/o/r#7')).toBeUndefined()
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('This is fix try 3 of 3 for o/r#5.')
+  const adopted = w.events.find(x => x.event === 'adopted')
+  expect(adopted?.detail).toEqual({ from: 's0', phase: 'ci', tries: 2 })
+  expect(adopted?.session).toBe('s1')
+  expect(w.toasts).toContain('ci-watch adopted o/r#5 from an ended session')
+  // The adopter renews the lease at each poll.
+  const mine = w.store.get('watch/s1/o/r#5') as { leaseUntil?: number }
+  expect(mine.leaseUntil).toBe(T0 + 90_000 + 15 * 60_000)
+})
+
+test('lease: when another session wrote its claim last, this session does not adopt the entry', async ($, on) => {
+  const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': OLD } })
+  await $.session.start(START)
+  expect(claimOf(w, 'watch/s0/o/r#5')).toBe('s1')
+  // Session s2 read the entry before the claim of s1 and wrote its own claim after it: the last write wins.
+  w.store.set('watch/s0/o/r#5', { ...OLD, claimBy: 's2', claimAt: T0 + 1000 })
+  await w.clock.advance(90_000)
+  await w.clock.advance(90_000)
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(claimOf(w, 'watch/s0/o/r#5')).toBe('s2')
+  expect(w.prompts).toEqual([])
+  expect(w.events.some(x => x.event === 'adopted')).toBe(false)
+})
+
+test('lease: a session in another repo waits one more lease time before it adopts; the phase stays', async ($, on) => {
+  const other = { ...OLD, repo: 'x/y', number: 3, url: 'https://github.com/x/y/pull/3', phase: 'handed', tries: 1 }
+  const w = world(on, { now: T0, store: { 'watch/s0/x/y#3': other } })
+  await $.session.start(START)
+  // The lease ran out 1 minute before the start: a session in o/r claims at 14 minutes after the start, not before.
+  await w.clock.advance(13.5 * 60_000)
+  expect(claimOf(w, 'watch/s0/x/y#3')).toBeUndefined()
+  await w.clock.advance(90_000)
+  expect(claimOf(w, 'watch/s0/x/y#3')).toBe('s1')
+  await w.clock.advance(90_000)
+  expect(await list($)).toContain('x/y#3 merged, fix in a follow-up PR (fix try 1 of 3, adopted from an ended session)')
+  expect(w.prompts).toEqual([])
+})
+
+test('flakyChecks: only known flaky checks red: one rerun for each head commit, no turn, no fix try', { options: { flakyChecks: 'o/r: te*; x/y: lint' } }, async ($, on) => {
+  const w = world(on)
+  const flakyRed = (job: number, sha: string) => ({
+    ...RED,
+    headRefOid: sha,
+    statusCheckRollup: [
+      { __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: `https://github.com/o/r/actions/runs/777/job/${job}` },
+      { __typename: 'CheckRun', name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
+    ],
+  })
+  const reruns = () => w.gh.calls.filter(c => c[1] === 'run' && c[2] === 'rerun')
+  w.gh.pr = flakyRed(1, 'aaa1111')
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  expect(w.prompts).toEqual([])
+  expect(reruns()).toEqual([['gh', 'run', 'rerun', '777', '--failed', '-R', 'o/r']])
+  expect(w.toasts.at(-1)).toContain('o/r#5: known flaky checks red (test); ci-watch runs them again')
+  expect(await list($)).toContain('o/r#5 red (flaky checks run again on aaa1111)')
+  expect(await list($)).toContain('known flaky checks (option flakyChecks): o/r: te*; x/y: lint.')
+  expect(w.events.at(-1)?.event).toBe('flaky-rerun')
+
+  // The same state: nothing new.
+  await check($, w)
+  expect(reruns().length).toBe(1)
+
+  // The rerun is red again on the same commit (a new job, even with no pending poll between): the normal fix try.
+  w.gh.pr = flakyRed(2, 'aaa1111')
+  await check($, w)
+  expect(reruns().length).toBe(1)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('This is fix try 1 of 3 for o/r#5.')
+
+  // A new head commit: one rerun again.
+  w.gh.pr = flakyRed(3, 'bbb2222')
+  await check($, w)
+  expect(reruns().length).toBe(2)
+  expect(w.prompts.length).toBe(1)
+})
+
+test('flakyChecks: a red check that is not on the list goes the normal way', { options: { flakyChecks: 'o/r: e2e' } }, async ($, on) => {
+  const w = world(on)
+  w.gh.pr = { ...redRun(777), headRefOid: 'aaa1111' }
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  expect(w.gh.calls.some(c => c[2] === 'rerun')).toBe(false)
+  expect(w.prompts[0]).toContain('fix try 1 of 3')
+})
+
+test('turns: a prompt that another mod drops is no turn: the count goes back, one event, and the event waits', async ($, on) => {
+  const w = world(on)
+  w.drop = 'daily cap reached: 60 of 60 automatic turns today'
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  await check($, w)
+  expect(w.prompts).toEqual([])
+  expect(await list($)).toContain('loop on: 0 of 60 automatic turns today')
+  const dropped = w.events.filter(x => x.event === 'prompt-dropped')
+  expect(dropped.length).toBe(1)
+  expect(dropped[0]?.detail).toEqual({ reason: 'daily cap reached: 60 of 60 automatic turns today' })
+
+  w.drop = undefined
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('fix try 1 of 3')
+  expect(await list($)).toContain('1 of 60 automatic turns today')
+  expect(w.events.at(-1)?.event).toBe('fix-try-started')
+})
+
+test('decisions: ci-watch writes the records with decisions.sh and tells the model the id', async ($, on) => {
+  const w = world(on)
+  w.script = true
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  for (const id of [777, 778, 779]) {
+    w.gh.pr = redRun(id)
+    await check($, w)
+  }
+  expect(w.prompts.length).toBe(3)
+  const stuck = w.prompts[2] ?? ''
+  expect(stuck).toContain('ci-watch wrote the decision record ci-watch-o-r-5-fix-tries with ~/.claude/decisions.sh')
+  expect(stuck).toContain('Mark the ticket needs-you.')
+  expect(stuck).not.toContain('{"id"')
+  const args = w.decisions[0] ?? []
+  expect(args.filter(a => a.startsWith('--'))).toEqual(['--id', '--question', '--option', '--option', '--default', '--deadline'])
+  expect(args.slice(0, 2)).toEqual(['--id', 'ci-watch-o-r-5-fix-tries'])
+  expect(w.events.at(-1)?.event).toBe('hold')
+
+  // The merge turn names the command for a refusal that ci-watch does not see; a refusal it sees, it writes itself.
+  w.gh.pr = { ...GREEN, title: '[SN-12] Fix it' }
+  await $.command.run({ command: 'ci-watch', args: 'remove 5', ...RUN })
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  const merge = w.prompts[3] ?? ''
+  expect(merge).toContain("If no ci-watch note says so, write the decision record with `bash ~/.claude/decisions.sh add --id 'ci-watch-o-r-5-merge-refused' --ticket 'SN-12'")
+  expect(w.decisions.length).toBe(1)
+  w.bash = { deny: 'a deny rule' }
+  const ran = await $.tool.call({ tool: 'Bash', command: 'gh pr merge 5 -R o/r --squash' })
+  expect(ran.deny).toContain('ci-watch wrote the decision record ci-watch-o-r-5-merge-refused')
+  expect(w.decisions.at(-1)?.slice(0, 4)).toEqual(['--id', 'ci-watch-o-r-5-merge-refused', '--ticket', 'SN-12'])
+})
+
+test('decisions: the daily cap writes one record with decisions.sh; the kill switch writes none', async ($, on) => {
+  const now = new Date(2026, 10, 25, 12, 0).getTime()
+  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 60 } } })
+  w.script = true
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  w.gh.pr = CONFLICT
+  await check($, w)
+  expect(w.prompts).toEqual([])
+  expect(w.decisions.map(a => a[1])).toEqual([`ci-watch-cap-${dayOf(now)}`])
+  expect(w.events.filter(x => x.event === 'cap-reached').length).toBe(1)
+  expect(await list($)).toContain(`decision: ci-watch-cap-${dayOf(now)} (in ~/.claude/decisions.sh list)`)
+
+  await $.command.run({ command: 'ci-watch', args: 'reset-cap', ...RUN })
+  w.off = true
+  w.gh.pr = redRun(900)
+  await check($, w)
+  expect(w.prompts).toEqual([])
+  expect(w.decisions.length).toBe(1)
+})
+
+test('events: a failed event write never stops the hook', async ($, on) => {
+  const w = world(on)
+  w.eventsFail = true
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('fix try 1 of 3')
+  expect(w.events).toEqual([])
 })
