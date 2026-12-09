@@ -233,3 +233,34 @@ export function sessionOf(text: string, isError: boolean): LaneSession | undefin
     return undefined
   }
 }
+
+/**
+ * What one run of claims.sh says. `held`: another owner holds the key; this is the only refusal. `failed`: claims.sh
+ * ran and failed (busy, a bad argument). `notRun`: bash or the script did not run (no script, no bash, WSL in place of
+ * Git Bash, a timeout, an unknown exit code). `text` is the line to show.
+ */
+export type ClaimsOutcome = { kind: 'ok' | 'held' | 'failed' | 'notRun'; text: string }
+
+/** The lines of a process output, without empty lines and without the NUL bytes of a UTF-16 message (WSL writes those). */
+const linesOf = (text: string): string[] =>
+  text
+    .replace(/\u0000/g, '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l !== '')
+
+/** Reads one run of claims.sh for `key`: the process result, or the error text when the run threw. */
+export function claimsOutcome(key: string, r: { exitCode: number; stdout: string; stderr: string } | { error: string }): ClaimsOutcome {
+  if ('error' in r) return { kind: 'notRun', text: linesOf(r.error)[0] ?? 'the process did not start' }
+  const out = linesOf(r.stdout)
+  const all = [...out, ...linesOf(r.stderr)]
+  if (r.exitCode === 0) return { kind: 'ok', text: out[out.length - 1] ?? all[all.length - 1] ?? '' }
+  if (r.exitCode === 1) {
+    const held = all.find(l => l.startsWith(`${key}: held by `))
+    if (held !== undefined) return { kind: 'held', text: held }
+  }
+  // claims.sh itself prints "<key>: ..." (exit 1) or "claims: ..." (exit 2). Any other answer is not from claims.sh.
+  const own = all.find(l => l.startsWith(`${key}: `) || l.startsWith('claims: '))
+  if ((r.exitCode === 1 || r.exitCode === 2) && own !== undefined) return { kind: 'failed', text: `exit ${r.exitCode}: ${own}` }
+  return { kind: 'notRun', text: all[0] ?? `exit ${r.exitCode}` }
+}

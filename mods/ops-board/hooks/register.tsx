@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { OpsAgent, OpsBoard, OpsCi, OpsLane, OpsPr, OpsTask, OpsVerdict } from '../types'
-import { decisionArgs, decisionOf, isCoordinator, isRecentLedger, laneHealth, laneLabel, lastActivity, ledgerName, nextStep, sessionOf, stepText, upsertLane } from './lanes'
-import type { LanePatch, LaneMark, LaneSession, Ledger, LedgerLane } from './lanes'
+import { claimsOutcome, decisionArgs, decisionOf, isCoordinator, isRecentLedger, laneHealth, laneLabel, lastActivity, ledgerName, nextStep, sessionOf, stepText, upsertLane } from './lanes'
+import type { ClaimsOutcome, LanePatch, LaneMark, LaneSession, Ledger, LedgerLane } from './lanes'
 
 const PANE = 'ops-board'
 const TITLE = 'Ops board'
@@ -49,14 +49,37 @@ const board = atom({ plugin: 'ops-board', key: 'board' } as const, EMPTY, { shap
 
 type $T = EngineInterface
 
+// ---------- bash ----------
+// bashOf has one copy in each of ci-watch, flow-view, memory-governor, ops-board and verify-gate, because a mod
+// cannot import from another mod. The copies are the same: change all of them together.
+let bashBin: string | undefined
+
+/** The bash for the scripts. On Windows the first bash on PATH can be WSL, so Git Bash comes first. */
+async function bashOf($: EngineInterface, home: string): Promise<string> {
+  if (bashBin) return bashBin
+  const set = await $.env.get('CLAUDE_CODE_GIT_BASH_PATH')
+  if (set) return (bashBin = set)
+  if (/^[A-Za-z]:\//.test(home.replace(/\\/g, '/'))) {
+    const git = 'C:/Program Files/Git/bin/bash.exe'
+    if (await $.fs.exists(git).catch(() => false)) return (bashBin = git)
+  }
+  return (bashBin = 'bash')
+}
+
+/** One file command through bash: `script` is the bash text, `args` are $1, $2 ... (never part of the text). */
+async function sh($: $T, script: string, ...args: string[]) {
+  return $.process.run([await bashOf($, (await homeOf($)) ?? ''), '-c', script, 'sh', ...args], { timeoutMs: 5000 })
+}
+
 /** The line goes to ~/.claude/status-lines/ops-board.txt for the status-pane mod, not under the prompt. */
 async function lineOut($: $T, text: string | undefined): Promise<void> {
   {
     try {
-      const home = ((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').split('\\').join('/').replace(/[/]+$/, '')
+      const home = await homeOf($)
       if (!home) return
       const dir = `${home}/.claude/status-lines`
-      await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5000 })
+      // Through bash: a Windows desktop app has no mkdir of its own. The folder is usually there already.
+      await sh($, 'mkdir -p "$1"', dir).catch(() => undefined)
       await $.fs.write(`${dir}/ops-board.txt`, text ?? '')
     } catch {
       // A missing line is cosmetic.
@@ -306,14 +329,10 @@ async function idsOfThisSession($: $T): Promise<string[]> {
   return ids
 }
 
-/** One file command through bash: `script` is the bash text, `args` are $1, $2 ... (never part of the text). */
-const sh = ($: $T, script: string, ...args: string[]) =>
-  $.process.run(['bash', '-c', script, 'sh', ...args], { timeoutMs: 5000 })
-
 /** Adds one decision record with decisions.sh, the one writer of the decision file. Throws when the script fails. */
 async function writeDecision($: $T, home: string, l: LedgerLane, file: string, health: OpsLane['health'], now: number): Promise<string> {
   const rec = decisionOf(l, file, health, now)
-  const r = await $.process.run(['bash', `${home}/.claude/decisions.sh`, ...decisionArgs(rec, 'ops-board')], { timeoutMs: 20000 })
+  const r = await $.process.run([await bashOf($, home), `${home}/.claude/decisions.sh`, ...decisionArgs(rec, 'ops-board')], { timeoutMs: 20000 })
   if (r.exitCode !== 0) throw new Error(`decisions.sh failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim().slice(0, 120)}. Run install.sh in the main checkout.`)
   return rec.id
 }
@@ -321,7 +340,7 @@ async function writeDecision($: $T, home: string, l: LedgerLane, file: string, h
 /** One event to the event file, with events.sh. Never throws: the event is a count for the report, not a gate. */
 async function addEvent($: $T, home: string, event: string, f: { repo?: string; ticket?: string; session?: string; detail?: Record<string, unknown> }): Promise<void> {
   try {
-    const argv = ['bash', `${home}/.claude/events.sh`, 'add', 'ops-board', event]
+    const argv = [await bashOf($, home), `${home}/.claude/events.sh`, 'add', 'ops-board', event]
     if (f.repo) argv.push('--repo', f.repo)
     if (f.ticket) argv.push('--ticket', f.ticket)
     if (f.session) argv.push('--session', f.session)
@@ -358,7 +377,9 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim
 /**
  * `lane` tool: claim, update or release one ticket for one lane. It runs claims.sh (one owner for each ticket) and writes
  * the lane's row in the paralel ledger ~/.claude/paralel/<repo>-<YYYY-MM-DD>.json, in one call, under a lock, so two lanes
- * never lose each other's rows. A claim that another owner holds is refused and writes no row.
+ * never lose each other's rows. A claim that another owner holds is refused and writes no row. Any other failure of
+ * claims.sh (no script, no bash, a timeout, an unknown exit code) is not a refusal: the row is written, and the answer
+ * says that claims.sh did not run and that the ticket is not claimed.
  */
 async function laneTool($: $T, a: Record<string, unknown>): Promise<string> {
   const action = str(a.action)
@@ -383,34 +404,36 @@ async function laneTool($: $T, a: Record<string, unknown>): Promise<string> {
   const claims = `${home}/.claude/claims.sh`
   const ttl = typeof a.ttl_hours === 'number' && a.ttl_hours > 0 ? String(Math.floor(a.ttl_hours)) : undefined
   const note = str(a.note)
-  const run = async (sub: string, withNote: boolean) => {
-    const argv = ['bash', claims, sub, key, '--owner', session as string]
+  const run = async (sub: string, withNote: boolean): Promise<ClaimsOutcome> => {
+    const argv = [await bashOf($, home), claims, sub, key, '--owner', session as string]
     if (sub !== 'release' && ttl !== undefined) argv.push('--ttl', ttl)
     if (withNote && note !== undefined) argv.push('--note', note)
-    const r = await $.process.run(argv, { timeoutMs: 20000 })
-    return { code: r.exitCode, text: (r.stdout || r.stderr).trim().split('\n').pop() ?? '' }
+    try {
+      return claimsOutcome(key, await $.process.run(argv, { timeoutMs: 20000 }))
+    } catch (err) {
+      return claimsOutcome(key, { error: err instanceof Error ? err.message : String(err) })
+    }
   }
 
-  // 1. The claim. Exit 1 of claims.sh is a real conflict: nothing is written. Any other failure is reported, and the row is written.
-  let claimText = ''
-  let claimWarn = ''
+  // 1. The claim. Only "another owner holds it" is a refusal: nothing is written. Any other failure (claims.sh failed,
+  // or bash or the script did not run) is reported, and the row is written.
+  let r: ClaimsOutcome
   if (action === 'claim') {
-    const r = await run('claim', true)
-    if (r.code === 1) return `lane: refused. ${r.text}. Take another ticket.`
-    claimText = r.code === 0 ? r.text : ''
-    if (r.code !== 0) claimWarn = ` claims.sh failed (exit ${r.code}: ${r.text}); the claim is not taken.`
+    r = await run('claim', true)
+    if (r.kind === 'held') return `lane: refused. ${r.text}. Take another ticket.`
   } else if (action === 'update') {
-    let r = await run('heartbeat', false)
-    if (r.code === 1) r = await run('claim', true) // no claim, or an expired one: take it, or learn who holds it
-    if (r.code === 1) return `lane: refused. ${r.text}. This lane does not hold ${key}.`
-    claimText = r.code === 0 ? r.text : ''
-    if (r.code !== 0) claimWarn = ` claims.sh failed (exit ${r.code}: ${r.text}); the claim is not renewed.`
+    r = await run('heartbeat', false)
+    // No claim, or an expired one: take it, or learn who holds it. A run that did not start is not tried again.
+    if (r.kind === 'held' || r.kind === 'failed') r = await run('claim', true)
+    if (r.kind === 'held') return `lane: refused. ${r.text}. This lane does not hold ${key}.`
   } else {
-    const r = await run('release', false)
-    if (r.code === 1) return `lane: refused. ${r.text}. This lane does not hold ${key}.`
-    claimText = r.code === 0 ? r.text : ''
-    if (r.code !== 0) claimWarn = ` claims.sh failed (exit ${r.code}: ${r.text}); the claim is not released.`
+    r = await run('release', false)
+    if (r.kind === 'held') return `lane: refused. ${r.text}. This lane does not hold ${key}.`
   }
+  const claimText = r.kind === 'ok' ? r.text : ''
+  const notDone = action === 'claim' ? 'the ticket is not claimed' : action === 'update' ? 'the claim is not renewed' : 'the claim is not released'
+  const claimFail = r.kind === 'ok' ? undefined : `claims.sh ${r.kind === 'failed' ? 'failed' : 'did not run'}: ${r.text}`
+  const claimWarn = claimFail === undefined ? '' : ` ${claimFail}; ${notDone}.`
 
   // 2. The ledger row, in one write.
   const now = await $.clock.now()
@@ -455,8 +478,11 @@ async function laneTool($: $T, a: Record<string, unknown>): Promise<string> {
     await sh($, 'rmdir "$1"', lockPath).catch(() => undefined)
   }
   void addEvent($, home, `lane-${action}`, { repo, ticket, session, detail: { lane: row?.lane, state: row?.state, pr: row?.pr ?? null, branch: row?.branch } })
+  const where = `lane ${row?.lane ?? '?'} of ${file}`
+  const rowText = `state ${row?.state ?? '-'}${row?.pr ? `, PR ${row.pr}` : ''}`
+  if (claimFail !== undefined) return `lane: ${claimFail}. The ledger row is written (${where}, ${ticket}, ${rowText}); ${notDone}.`
   const verb = action === 'claim' ? 'claimed' : action === 'update' ? 'updated' : 'released'
-  return `lane ${row?.lane ?? '?'} of ${file}: ${verb} ${ticket}, state ${row?.state ?? '-'}${row?.pr ? `, PR ${row.pr}` : ''}.${claimText ? ` ${claimText}.` : ''}${claimWarn}`
+  return `${where}: ${verb} ${ticket}, ${rowText}.${claimText ? ` ${claimText}.` : ''}`
 }
 
 async function refreshLanes($: $T): Promise<void> {
@@ -645,7 +671,7 @@ export const register: Register = (on, options) => {
       await $.tool.register({
         name: 'lane',
         description:
-          'Claim, update or release one ticket for a paralel lane, and write the lane row in the ledger, in one call. It runs claims.sh (one owner for each ticket) and writes ~/.claude/paralel/<repo>-<YYYY-MM-DD>.json (ticket, repo, branch, session id, PR, state, updated time). `claim`: take the ticket and add the row (state running); refused, with the holder named and no row written, when another lane holds the ticket. `update`: renew the claim and change the row (state, PR, branch). `release`: free the claim and set the final state (default done; use blocked or stopped for a lane that did not finish). Call it at the start of a lane, at each state change, and at the end: ops-board reads this ledger to find silent and dead lanes.',
+          'Claim, update or release one ticket for a paralel lane, and write the lane row in the ledger, in one call. It runs claims.sh (one owner for each ticket) and writes ~/.claude/paralel/<repo>-<YYYY-MM-DD>.json (ticket, repo, branch, session id, PR, state, updated time). `claim`: take the ticket and add the row (state running); refused, with the holder named and no row written, when another lane holds the ticket. When claims.sh itself fails or does not run, the answer starts with "lane: claims.sh did not run" (or "failed"): the row is written, but the ticket is not claimed. `update`: renew the claim and change the row (state, PR, branch). `release`: free the claim and set the final state (default done; use blocked or stopped for a lane that did not finish). Call it at the start of a lane, at each state change, and at the end: ops-board reads this ledger to find silent and dead lanes.',
         inputSchema: {
           type: 'object',
           properties: {

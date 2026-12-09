@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, ProcessRunResult, ToolCallArgs } from 'claude-code'
 
-import { decisionArgs, decisionOf, isCoordinator, isRecentLedger, laneHealth, lastActivity, ledgerName, nextStep, sessionOf, upsertLane } from '../hooks/lanes'
+import { claimsOutcome, decisionArgs, decisionOf, isCoordinator, isRecentLedger, laneHealth, lastActivity, ledgerName, nextStep, sessionOf, upsertLane } from '../hooks/lanes'
 
 const MIN = 60_000
 const LIMIT = 20 * MIN
@@ -112,9 +112,14 @@ const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/'
 
 type ClaimAnswer = { code: number; out: string }
 
-function world(on: On, opts: { coordinator?: string; off?: boolean; noLedger?: boolean; claims?: (sub: string) => ClaimAnswer } = {}) {
+// Git Bash of Git for Windows, without its drive letter (see norm).
+const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+
+type Opts = { coordinator?: string; off?: boolean; noLedger?: boolean; claims?: (sub: string) => ClaimAnswer; env?: Record<string, string>; gitBash?: boolean }
+
+function world(on: On, opts: Opts = {}) {
   const clock = mock.clock(on, { now: NOW })
-  mock.env(on, { HOME })
+  mock.env(on, opts.env ?? { HOME })
   mock.store(on)
   const files = new Map<string, string>()
   if (opts.noLedger !== true) files.set(
@@ -149,7 +154,12 @@ function world(on: On, opts: { coordinator?: string; off?: boolean; noLedger?: b
     prompts.push(e.text)
     return { text: e.text }
   })
-  on('fs.exists', (_, e) => ({ value: norm(e.path) === `${HOME}/.claude/paralel` || files.has(norm(e.path)) || (opts.off === true && norm(e.path) === `${HOME}/.claude/autonomy.off`) }))
+  const asked: string[] = []
+  on('fs.exists', (_, e) => {
+    asked.push(norm(e.path))
+    if (norm(e.path) === GIT_BASH_PATH) return { value: opts.gitBash === true }
+    return { value: norm(e.path) === `${HOME}/.claude/paralel` || files.has(norm(e.path)) || (opts.off === true && norm(e.path) === `${HOME}/.claude/autonomy.off`) }
+  })
   on('fs.list', () => ({ value: [{ name: 'web-2026-11-25.json', kind: 'file', size: 1, mtimeMs: NOW, isLink: false }, { name: 'old-2026-11-01.json', kind: 'file', size: 1, mtimeMs: NOW, isLink: false }] }))
   on('fs.read', (_, e) => ({ value: files.get(norm(e.path)) ?? '' }) as never)
   on('fs.write', (_, e) => {
@@ -181,7 +191,7 @@ function world(on: On, opts: { coordinator?: string; off?: boolean; noLedger?: b
     }
     return done()
   })
-  return { clock, files, prompts, toasts, calls }
+  return { clock, files, prompts, toasts, calls, asked }
 }
 
 const isDecisionAdd = (a: string[]) => a[0] === 'bash' && (a[1] ?? '').endsWith('/.claude/decisions.sh') && a[2] === 'add'
@@ -311,7 +321,7 @@ test('lane update: renews the claim and changes only the named fields of the row
 })
 
 test('lane update: no claim yet (heartbeat refused) takes the claim', async ($, on) => {
-  const w = world(on, { claims: sub => ({ code: sub === 'heartbeat' ? 1 : 0, out: sub === 'heartbeat' ? 'no claim' : 'claimed' }) })
+  const w = world(on, { claims: sub => ({ code: sub === 'heartbeat' ? 1 : 0, out: sub === 'heartbeat' ? 'web:SN-7: no live claim of sess-0001-abcd' : 'claimed' }) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const r = await $.tool.call(LANE({ action: 'update', ticket: 'SN-7', state: 'review' }))
   expect(String(r.result)).toMatch(/updated SN-7/)
@@ -338,15 +348,75 @@ test('lane release: frees the claim and sets the final state', async ($, on) => 
   expect(ledgerOf(w).lanes?.[0]).toMatchObject({ state: 'blocked' })
 })
 
-test('lane: no ledger yet makes the file; a claims.sh that fails is reported and the row is still written', async ($, on) => {
-  const w = world(on, { noLedger: true, claims: () => ({ code: 127, out: 'No such file' }) })
+test('lane: no ledger yet makes the file; a claims.sh that does not run is reported and the row is still written', async ($, on) => {
+  const w = world(on, { noLedger: true, claims: () => ({ code: 127, out: 'bash: /home/me/.claude/claims.sh: No such file or directory' }) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const r = await $.tool.call(LANE({ action: 'claim', ticket: 'SN-1', session: 'lane-sess-1', pr: null }))
-  expect(String(r.result)).toContain('claims.sh failed (exit 127: No such file); the claim is not taken.')
+  expect(String(r.result)).toBe(
+    'lane: claims.sh did not run: bash: /home/me/.claude/claims.sh: No such file or directory. The ledger row is written (lane A of web-2026-11-25.json, SN-1, state running); the ticket is not claimed.',
+  )
   const led = ledgerOf(w)
   expect(led.repo).toBe('acme/web')
   expect(led.lanes).toHaveLength(1)
   expect(led.lanes?.[0]).toMatchObject({ lane: 'A', items: ['SN-1'], session: 'lane-sess-1', pr: null, state: 'running' })
+})
+
+// The fault seen on Windows: the first bash on PATH was WSL, which exits 1 with its own error (in UTF-16).
+const WSL = '<\u00003\u0000>\u0000WSL (12) ERROR: CreateProcessCommon:881: execvpe(/bin/bash) failed: No such file or directory\n'
+
+test('lane claim: bash that does not start (WSL, exit 1) is no refusal; the row is written and the ticket is not claimed', async ($, on) => {
+  const w = world(on, { claims: () => ({ code: 1, out: WSL }) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r = String((await $.tool.call(LANE({ action: 'claim', ticket: 'SN-9' }))).result)
+  expect(r).not.toMatch(/refused|Take another ticket/)
+  expect(r).toMatch(/^lane: claims\.sh did not run: <3>WSL \(12\) ERROR: CreateProcessCommon:881: execvpe\(\/bin\/bash\) failed: No such file or directory\. /)
+  expect(r).toContain('The ledger row is written (lane C of web-2026-11-25.json, SN-9, state running); the ticket is not claimed.')
+  expect(ledgerOf(w).lanes?.[2]).toMatchObject({ lane: 'C', items: ['SN-9'], state: 'running' })
+  expect(w.calls.filter(a => isEvent(a, 'lane-claim'))).toHaveLength(1)
+})
+
+test('lane update: bash that does not start is not tried again as a claim, and is no refusal', async ($, on) => {
+  const w = world(on, { claims: () => ({ code: 1, out: WSL }) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r = String((await $.tool.call(LANE({ action: 'update', ticket: 'SN-7', state: 'review' }))).result)
+  expect(r).toMatch(/^lane: claims\.sh did not run: <3>WSL .*The ledger row is written \(lane A of web-2026-11-25\.json, SN-7, state review\); the claim is not renewed\.$/)
+  expect(w.calls.filter(a => (a[1] ?? '').endsWith('/claims.sh')).map(a => a[2])).toEqual(['heartbeat'])
+  expect(ledgerOf(w).lanes?.[0]).toMatchObject({ lane: 'A', state: 'review' })
+})
+
+test('lane release: a run that throws and claims.sh that is busy are no refusal', async ($, on) => {
+  let mode: 'throw' | 'busy' = 'throw'
+  const w = world(on, {
+    claims: () => {
+      if (mode === 'throw') throw new Error('timed out after 20000 ms')
+      return { code: 1, out: 'web:SN-7: busy, try again' }
+    },
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const thrown = String((await $.tool.call(LANE({ action: 'release', ticket: 'SN-7' }))).result)
+  // A hook that throws leaves process.run with no answer, so the run throws, as a run that cannot start does.
+  expect(thrown).toMatch(/^lane: claims\.sh did not run: [^\n]+\. The ledger row is written \(lane A of web-2026-11-25\.json, SN-7, state done\); the claim is not released\.$/)
+  mode = 'busy'
+  const busy = String((await $.tool.call(LANE({ action: 'release', ticket: 'SN-7', state: 'blocked' }))).result)
+  expect(busy).toBe('lane: claims.sh failed: exit 1: web:SN-7: busy, try again. The ledger row is written (lane A of web-2026-11-25.json, SN-7, state blocked); the claim is not released.')
+  expect(ledgerOf(w).lanes?.[0]).toMatchObject({ state: 'blocked' })
+})
+
+test('claimsOutcome: only "held by" is a refusal', () => {
+  const run = (exitCode: number, stdout: string, stderr = '') => claimsOutcome('web:SN-9', { exitCode, stdout, stderr })
+  expect(run(0, 'claimed web:SN-9 for s1\n')).toEqual({ kind: 'ok', text: 'claimed web:SN-9 for s1' })
+  expect(run(1, 'web:SN-9: held by s2 since 2026-11-25 10:00, until 2026-11-25 14:00\n')).toEqual({
+    kind: 'held',
+    text: 'web:SN-9: held by s2 since 2026-11-25 10:00, until 2026-11-25 14:00',
+  })
+  expect(run(1, WSL).kind).toBe('notRun')
+  expect(run(1, '', 'mkdir: cannot create directory')).toEqual({ kind: 'notRun', text: 'mkdir: cannot create directory' })
+  expect(run(2, '', 'claims: bad key')).toEqual({ kind: 'failed', text: 'exit 2: claims: bad key' })
+  expect(run(127, '', 'bash: claims.sh: No such file or directory').kind).toBe('notRun')
+  // A "held by" line with another exit code is not a refusal.
+  expect(run(124, 'web:SN-9: held by s2').kind).toBe('notRun')
+  expect(run(-1, '', '')).toEqual({ kind: 'notRun', text: 'exit -1' })
+  expect(claimsOutcome('web:SN-9', { error: 'spawn bash ENOENT\nstack' })).toEqual({ kind: 'notRun', text: 'spawn bash ENOENT' })
 })
 
 test('lane: bad input is refused and writes nothing; a ledger that does not parse is left alone', async ($, on) => {
@@ -363,4 +433,41 @@ test('lane: bad input is refused and writes nothing; a ledger that does not pars
   expect(String(r.result)).toMatch(/does not parse; it is left as it is/)
   expect(w.files.get(LEDGER)).toBe('broken')
   expect(w.calls.filter(a => a[2] === 'rmdir "$1"').length).toBe(w.calls.filter(a => a[2] === 'mkdir "$1"').length)
+})
+
+// ---------- the bash of the scripts ----------
+
+/** The program that ran claims.sh for one lane claim. */
+async function claimBash($: { tool: { call: (a: ToolCallArgs) => Promise<unknown> } }, w: { calls: string[][] }): Promise<string | undefined> {
+  await $.tool.call(LANE({ action: 'claim', ticket: 'SN-9', session: 's1' }))
+  return w.calls.find(a => (a[1] ?? '').endsWith('/.claude/claims.sh'))?.[0]
+}
+
+test('bash: CLAUDE_CODE_GIT_BASH_PATH comes first', async ($, on) => {
+  const w = world(on, { env: { HOME, CLAUDE_CODE_GIT_BASH_PATH: 'D:/Tools/Git/bin/bash.exe' }, gitBash: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await claimBash($, w)).toBe('D:/Tools/Git/bin/bash.exe')
+})
+
+test('bash: a Windows home with Git Bash runs Git Bash, not the bash on PATH (WSL)', async ($, on) => {
+  const w = world(on, { env: { USERPROFILE: 'C:\\Users\\me' }, gitBash: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await claimBash($, w)).toBe('C:/Program Files/Git/bin/bash.exe')
+  // The decision and event scripts and the file commands run with it too.
+  expect(w.calls.filter(a => a[1] === '-c' || (a[1] ?? '').endsWith('/.claude/events.sh')).every(a => a[0] === 'C:/Program Files/Git/bin/bash.exe')).toBe(true)
+  expect(w.calls.some(a => a[0] === 'bash' || a[0] === 'mkdir')).toBe(false)
+})
+
+test('bash: a Windows home without Git Bash runs bash', async ($, on) => {
+  const w = world(on, { env: { USERPROFILE: 'C:/Users/me' } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await claimBash($, w)).toBe('bash')
+  expect(w.asked).toContain(GIT_BASH_PATH)
+})
+
+test('bash: a POSIX home runs bash and does not look for Git Bash', async ($, on) => {
+  const w = world(on, { gitBash: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await claimBash($, w)).toBe('bash')
+  expect(w.asked).not.toContain(GIT_BASH_PATH)
 })

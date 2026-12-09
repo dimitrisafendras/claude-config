@@ -1,6 +1,6 @@
 {
   "name": "ops-board",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "One answer to 'status?': a pane, /ops-status and a status line with agents, background tasks, your open PRs with CI verdicts, and lane health. A paralel lane that is silent or dead gets one check turn and one restart turn in its coordinator session, then a decision record (written by decisions.sh, never by the mod itself); no turn while ~/.claude/autonomy.off exists. The tool mcp__ops-board__lane (claim, update, release) runs claims.sh and writes the lane row in the ledger in one call. Lane steps are events in ~/.claude/autonomy/events.jsonl.",
   "author": {
     "name": "claude-config"
