@@ -24,7 +24,7 @@ Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read on
 | `config-loop` | 03:00 every day | `setup-audit`, `merge-when-green` | In the main checkout, only when it is clean and on `main`: pulls, `./install.sh --mods`, `./install.sh --check`, `setup-audit` read-only; sends the safe fixes as one PR on `config/nightly` that merges on green. Else it only reports the state |
 | `morning-prep` | 07:30 Monday to Friday | `start-work` (stages 1 and 2), `paralel` | Housekeeping and inbox; writes the day document to the Work Monitor; then starts the ready tickets (not blocked, not needs-you, not waiting for a person) with `/paralel`, up to the memory room |
 | `daily-digest` | 08:15 Monday to Friday and 18:00 every day | `monitor` | One short message: what merged, what is verified, what waits for you, with the decision record of each waiting item. Takes the default of a reversible record at its deadline; never resolves an irreversible one |
-| `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (3 tries at most per PR); merges only where the merge policy permits; writes a decision record for each other PR |
+| `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (3 tries at most per PR); hands the ready PRs to ci-watch to merge on green; writes a decision record for each other PR |
 | `weekly-setup-audit` | 08:00 every Monday | `setup-audit` | Audits this repo and reports; changes nothing |
 | `weekly-claude-releases` | 08:30 every Monday | `artifact-design` | Adds the big Claude features and workflow changes of the last 7 days to `docs/claude-releases.md`, logs the merged improvements to `docs/claude-releases-improvements.md`, republishes its artifact (three tabs), writes update proposals and upkeep findings (old skills, retired names, old models) to `docs/claude-releases-proposals.md`, and opens one PR on `docs/claude-releases`; never merges |
 | `loop-health` | 08:45 every Monday | `autonomy` | Reads `autonomy.sh status` and lists each loop that never ran or did not run within twice its period; writes a decision record or a needs-you line for each; changes nothing else |
@@ -64,7 +64,7 @@ To run a loop once now, run `bash ~/.claude/autonomy.sh run <loop>` in a session
 ## Autonomy scope
 
 - At most 3 automatic fix tries per PR. Then the PR is needs-you, with a decision record.
-- With no approval: merges on green where the merge policy permits (`~/.claude/merge-policy.json`, read by the `merge-policy` mod), a staging deploy and a staging verify.
+- With no approval from the routine: merges on green by the one rule of the `merge-when-green` skill, a staging deploy and a staging verify. The permission check of `gh pr merge` is the person's own settings.
 - Always manual, and shown only as decision records: a production release (a release tag), a message to other people, money, secrets, sign-ins and destructive data actions.
 - A ticket marked needs-you or blocked is never started by a loop.
 - A complex UX ticket (size M or larger, a user journey of two or more screens or steps) gets a human review on staging as its last audit. The loop merges and verifies it, then writes a decision record that never resolves by itself. The ticket closes only after the person's "pass".

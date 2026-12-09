@@ -27,6 +27,6 @@ One way only: your local preferences go to the repo. The repo never changes your
 ## Boundaries
 
 - One way. Never copy repo values into the local files here. `install.sh` does that, when the user runs it.
-- Never merge the PR. The user, or `/merge-when-green`, does.
+- Never merge the PR by hand. `/merge-when-green` does, when its rule holds.
 - Never put a secret in a commit. If unsure about a value, leave it out and say so.
 - Run `./install.sh` only after the PR is merged: it overwrites local values with repo values, so a local change not yet synced is lost.

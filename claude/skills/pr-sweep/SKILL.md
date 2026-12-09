@@ -1,6 +1,6 @@
 ---
 name: pr-sweep
-description: Find the user's open PRs across all projects in `~/Projects`, classify each (red CI, conflict, changes requested, behind base, ready), fix them in priority order through the paralel rules, push, and report. Never merges. Use for "/pr-sweep", "sweep my PRs", "fix my open PRs", "what is wrong with my PRs".
+description: Find the user's open PRs across all projects in `~/Projects`, classify each (red CI, conflict, changes requested, behind base, ready), fix them in priority order through the paralel rules, push, and report. Does not merge itself. Use for "/pr-sweep", "sweep my PRs", "fix my open PRs", "what is wrong with my PRs".
 argument-hint: "[repo or PR number] (optional, limits the sweep)"
 model: sonnet
 effort: medium
@@ -8,11 +8,11 @@ effort: medium
 
 # PR sweep
 
-Get every open PR of the user to "ready". Fix what is fixable. Leave the merge to the user.
+Get every open PR of the user to "ready". Fix what is fixable. Leave the merge to the merge turn.
 
 ## Rules
 
-- **Never merge.** Merging stays with the user or their merge rule (`merge-when-green.sh`, the merge rules of the dispatcher skill).
+- **Never merge by hand.** A PR that is ready gets the one merge rule of the `merge-when-green` skill. Hand it to ci-watch: load `mcp__ci-watch__watch` with ToolSearch and call it with the PR and `auto_merge: true`. The merge turn does the merge when its rule holds.
 - **No force-push and no rebase by default.** Update a branch with a merge commit (`git merge origin/<base>`). Use a rebase plus `--force-with-lease` only on the user's own PR branch, and only when the repo's rules ask for a rebase. Many repos forbid every history rewrite; read first.
 - Read each repo's `CLAUDE.md` and `AGENTS.md` before any change. They win over this skill. Cite organization ADR rule IDs (for example `ADR-004/R3`) when a rule decides something.
 - Only the user's own PRs (`--author @me`). Never push to another person's branch.
@@ -37,4 +37,4 @@ Get every open PR of the user to "ready". Fix what is fixable. Leave the merge t
 
 ## Report
 
-A table: PR link, repo, class before, action taken, state now. Then the PRs that need the user (and why) and the PRs that are ready to merge.
+A table: PR link, repo, class before, action taken, state now. Then the PRs that need the user (and why) and the PRs that went to the merge turn.

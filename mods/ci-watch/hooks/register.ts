@@ -1,5 +1,5 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
-import { autoMergeDecision, validateRules, type MergePr, type Method, type PolicyLoad } from './merge-rules.js'
+import { autoMergeDecision, type MergePr, type Method } from './merge-rules.js'
 
 // ci-watch: keeps a watch list of pull requests in $.store, polls each one
 // with `gh pr view` on a $.clock timer, and starts a turn ($.prompt.submit)
@@ -15,8 +15,8 @@ import { autoMergeDecision, validateRules, type MergePr, type Method, type Polic
 //   in the store, at most 3 for each PR. The turn text says "fix try N of 3".
 //   A fourth failure starts one last turn: stop, write a decision record, mark
 //   the ticket needs-you.
-// - Merge: a green PR with auto-merge on gets a merge turn under merge-policy.
-//   A refused `gh pr merge` gets a note: final, write a decision record.
+// - Merge: a green PR with auto-merge on gets a merge turn (the `merge-when-green` skill).
+//   A refused `gh pr merge` (a repo rule, a deny rule) gets a note: final, write a decision record.
 // - Deploy watch: a merged PR stays on the list. ci-watch polls
 //   `gh run list --commit <sha>` for a deploy workflow run. Success starts a
 //   verify turn (the `deploy` skill on staging), failure a fix try on a
@@ -28,16 +28,18 @@ import { autoMergeDecision, validateRules, type MergePr, type Method, type Polic
 // With `off`, ci-watch acts as before the loop (0.2.x).
 //
 // Option `autoMerge` (default true): ci-watch merges the user's own PRs by itself when CI
-// turns green, so nobody types "merge N when green". On green it runs the pure check
-// `autoMergeDecision` (merge-rules.ts): kill switch off, the PR is by you (`gh api user`) and
-// not a draft, CI green and mergeStateStatus CLEAN, no requested changes, no production
-// release, and the merge-policy rule file (~/.claude/merge-policy.json) allows the merge for
-// the repo. All hold: a turn runs the `merge-when-green` steps (squash when the rule allows
-// it, delete the branch); merge-policy still checks the real `gh pr merge` call. One fails:
-// no merge, and a toast and the status line say why (a PR with auto-merge asked for on it
-// gets a turn that says why too). With false, only a PR with auto-merge asked for
-// (`/ci-watch auto-merge <pr> on`, the tool's `auto_merge`) is a candidate, under the same
-// check. `/ci-watch auto-merge <pr> off` keeps one PR out.
+// turns green, so nobody types "merge N when green". There is one rule for every repo and no rule
+// file. On green it runs the pure check `autoMergeDecision` (merge-rules.ts): kill switch off, the
+// PR is by you (`gh api user`) and not a draft, every check finished and passed (at least one
+// check), mergeStateStatus CLEAN, no requested changes, no production release, and the repo
+// allows a merge method (`gh repo view`; squash first). All hold: a turn runs the
+// `merge-when-green` steps (read the repo's CLAUDE.md and AGENTS.md for a merge rule that needs a
+// person, then squash and delete the branch). One fails: no merge, and a toast and the status
+// line say why (a PR with auto-merge asked for on it gets a turn that says why too). With false,
+// only a PR with auto-merge asked for (`/ci-watch auto-merge <pr> on`, the tool's `auto_merge`)
+// is a candidate, under the same check. `/ci-watch auto-merge <pr> off` keeps one PR out.
+// The permission check of the real `gh pr merge` call is not answered here: it is the person's own
+// settings that allow or ask.
 //
 // Kill switch: when ~/.claude/autonomy.off exists, ci-watch starts no turn and
 // says nothing, with either value of `loop`. The event waits: when the file
@@ -83,7 +85,6 @@ const PRUNE_MS = 14 * 24 * 3600 * 1000
 const KEY_PREFIX = 'watch/'
 const PR_FIELDS =
   'statusCheckRollup,mergeable,mergeStateStatus,state,reviewDecision,url,title,baseRefName,mergeCommit,isDraft,author,headRefName,labels'
-const POLICY_FILE = '.claude/merge-policy.json'
 const RUN_FIELDS = 'databaseId,status,conclusion,workflowName,name,url'
 export const MAX_TRIES = 3
 export const DAY_CAP = 60
@@ -120,7 +121,7 @@ type Entry = {
   same?: number
   /** True after the last turn (stop, decision record): no more fix turns. */
   gaveUp?: boolean
-  /** True after merge-policy or a repo rule refused the merge. */
+  /** True after a repo rule or a permission rule refused the merge. */
   mergeRefused?: boolean
   /**
    * The loop stage. Absent or `ci`: CI is watched. `deploy`: merged, the deploy run of `sha` is watched.
@@ -316,7 +317,6 @@ export function nextMidnight(ms: number): string {
 export function isPollCommand(cmd: string): boolean {
   if (/\bgh\s+pr\s+checks\b[^\n;&|]*--watch\b/.test(cmd)) return true
   if (/\bgh\s+run\s+watch\b/.test(cmd)) return true
-  if (/merge-when-green\.sh\b/.test(cmd)) return true
   return /\bsleep\b/.test(cmd) && /\bgh\s+(pr\s+(checks|view)|run)\b/.test(cmd)
 }
 
@@ -621,18 +621,18 @@ function stopText(e: Entry, why: string, now: number): string {
   )
 }
 
-/** The merge turn: every auto-merge rule held, so the model runs the merge-when-green steps now. */
+/** The merge turn: every auto-merge condition held, so the model runs the merge-when-green steps now. */
 export function mergeText(e: Pick<Entry, 'repo' | 'number' | 'title'>, method: Method, now: number, loop: boolean): string {
   const head =
-    `ci-watch: ${label(e)} is green and clean, and every auto-merge rule holds` +
-    ` (your PR, not a draft, mergeStateStatus CLEAN, no requested changes, no production release, merge-policy allows --${method} for ${e.repo}).` +
+    `ci-watch: ${label(e)} is green and clean, and every auto-merge condition holds` +
+    ` (your PR, not a draft, all checks passed, mergeStateStatus CLEAN, no requested changes, no production release, ${e.repo} allows --${method}).` +
     ` Run the \`merge-when-green\` skill steps for it now, with no question to the user:` +
     ` 1. Read the PR once with \`gh pr view ${e.number} -R ${e.repo} --json isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup\`; if it is no longer green and clean, stop and say why.` +
     ` 2. Read the repo's CLAUDE.md and AGENTS.md for a merge rule that needs a person; if there is one, stop and name it.` +
-    ` 3. Run exactly \`gh pr merge ${e.number} -R ${e.repo} --${method} --delete-branch\`, as one Bash call that holds only this command: no pipe, no \`;\` or \`&&\` after it, no redirect such as \`2>&1\`. merge-policy approves only this plain shape; any other shape makes it ask a person. Read the result in a second call. merge-policy checks that call.` +
-    ` If merge-policy or a repo rule refuses the merge, the refusal is final: say so, do not retry and do not work around it.`
+    ` 3. Run exactly \`gh pr merge ${e.number} -R ${e.repo} --${method} --delete-branch\`, as one Bash call. Never add --admin. Read the result in a second call.` +
+    ` If a repo rule or a permission rule refuses the merge, the refusal is final: say so, do not retry and do not work around it.`
   if (!loop) return head
-  const rec = record(e, 'merge-refused', `merge-policy or a repo rule refused the merge of ${label(e)}. How to go on?`, ['a person merges it', 'leave it open'], now)
+  const rec = record(e, 'merge-refused', `a repo rule or a permission rule refused the merge of ${label(e)}. How to go on?`, ['a person merges it', 'leave it open'], now)
   return head + needsYou(e, rec, 'waits for a decision: merge refused') + ` If the merge passes, write \`next\`: "deploy check: ci-watch watches the deploy".`
 }
 
@@ -696,21 +696,19 @@ async function whoAmI($: $T): Promise<string | undefined> {
   return myLogin
 }
 
-/** Reads the merge-policy rule file on each decision, so an edit applies at once. Fails closed. */
-async function loadPolicy($: $T): Promise<PolicyLoad> {
-  const home = await homeDir($)
-  if (!home) return { kind: 'missing' }
-  const path = `${home.replace(/\/+$/, '')}/${POLICY_FILE}`
+/** The merge methods the repo allows, from `gh repo view`. Undefined when gh fails (a hold). */
+async function repoMethods($: $T, repo: string): Promise<Method[] | undefined> {
+  const r = await gh($, ['repo', 'view', repo, '--json', 'squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'])
+  if (r.exitCode !== 0) return undefined
   try {
-    if (!(await $.fs.exists(path))) return { kind: 'missing' }
+    const v = JSON.parse(r.stdout) as { squashMergeAllowed?: unknown; mergeCommitAllowed?: unknown; rebaseMergeAllowed?: unknown }
+    const out: Method[] = []
+    if (v.squashMergeAllowed === true) out.push('squash')
+    if (v.mergeCommitAllowed === true) out.push('merge')
+    if (v.rebaseMergeAllowed === true) out.push('rebase')
+    return out
   } catch {
-    return { kind: 'missing' }
-  }
-  try {
-    const checked = validateRules(JSON.parse(await $.fs.read(path)))
-    return 'rules' in checked ? { kind: 'ok', rules: checked.rules } : { kind: 'bad', error: checked.error }
-  } catch (err) {
-    return { kind: 'bad', error: err instanceof SyntaxError ? 'not valid JSON' : 'cannot read the file' }
+    return undefined
   }
 }
 
@@ -732,7 +730,7 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
   }
   const killSwitch = await isOff($)
   const me = await whoAmI($)
-  const d = autoMergeDecision({ repo: e.repo, pr, killSwitch, me, policy: await loadPolicy($) })
+  const d = autoMergeDecision({ repo: e.repo, pr, killSwitch, me, methods: await repoMethods($, e.repo) })
   if (d.merge) {
     if (!(await startTurn($, mergeText(e, d.method, now, loopOn)))) return false
     await save($, { ...e, merging: true, hold: undefined })
@@ -918,7 +916,7 @@ async function runCommand($: $T, args: string): Promise<string> {
       ? `loop on: ${day.count} of ${DAY_CAP} automatic turns today${(await isOff($)) ? '; kill switch on (~/.claude/autonomy.off): no turns' : ''}.`
       : 'loop off.'
     const mergeLine = autoMergeOn
-      ? `auto-merge on: ci-watch merges your own green, clean PRs under merge-policy (option autoMerge).${autoMergeSkip.length ? ` Not in: ${autoMergeSkip.join(', ')} (option autoMergeSkip).` : ''}`
+      ? `auto-merge on: ci-watch merges your own green, clean PRs (option autoMerge).${autoMergeSkip.length ? ` Not in: ${autoMergeSkip.join(', ')} (option autoMergeSkip).` : ''}`
       : 'auto-merge off: only PRs with auto-merge on (option autoMerge).'
     const rows = list.map(e => {
       const stage = e.phase === 'deploy' ? 'merged, deploy watched' : e.phase === 'verify' ? 'merged, verify turn' : e.phase === 'close' ? 'verified, close turn next' : e.phase === 'handed' ? 'merged, fix in a follow-up PR' : (e.verdict ?? 'not checked yet')
@@ -1026,7 +1024,7 @@ export const register: Register = (on, options) => {
             auto_merge: {
               type: 'boolean',
               description:
-                'true: at green, ci-watch merges it when every auto-merge rule holds (your PR, not a draft, CLEAN, no requested changes, no production release, merge-policy allows it), else a turn says why. false: never auto-merge this PR',
+                'true: at green, ci-watch merges it when every auto-merge rule holds (your PR, not a draft, all checks passed, CLEAN, no requested changes, no production release, the repo allows a merge method), else a turn says why. false: never auto-merge this PR',
             },
             follows: {
               type: 'string',
@@ -1160,7 +1158,7 @@ export const register: Register = (on, options) => {
 
     const ran = await next(e)
     try {
-      // A refusal: the call was denied (merge-policy, a deny rule), or gh failed on a repo rule. Other gh errors are not.
+      // A refusal: the call was denied (a deny rule, a hook), or gh failed on a repo rule. Other gh errors are not.
       const isRuleError = ran.isError === true && /policy|protected|not allowed|is required|refus|denied/i.test(ran.text ?? '')
       const refused = loopOn && /\bgh\s+pr\s+merge\b/.test(cmd) && (ran.deny !== undefined || isRuleError)
       const named = refused ? prInCommand(cmd) : undefined
@@ -1168,7 +1166,7 @@ export const register: Register = (on, options) => {
       const old = ref ? await entryOf($, ref) : undefined
       if (old) {
         await save($, { ...old, mergeRefused: true })
-        const rec = record(old, 'merge-refused', `merge-policy or a repo rule refused the merge of ${label(old)}. How to go on?`, ['a person merges it', 'leave it open'], await $.clock.now())
+        const rec = record(old, 'merge-refused', `a repo rule or a permission rule refused the merge of ${label(old)}. How to go on?`, ['a person merges it', 'leave it open'], await $.clock.now())
         const note =
           `ci-watch: the merge of ${label(old)} was refused${ran.deny ? ` (${ran.deny})` : ''}. The refusal is final: do not retry and do not work around it.` +
           needsYou(old, rec, 'waits for a decision: merge refused')

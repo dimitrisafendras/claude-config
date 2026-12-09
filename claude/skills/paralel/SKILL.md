@@ -53,11 +53,11 @@ The user manages **one** session: this one. Lane sessions are internal. A lane n
 
 Reprint the ledger table on every state change (`references/dispatch-loop.md`) and write it to the ledger file first, so a crash or a compaction cannot lose it. Keep the ticket board current.
 
-Each lane has done criteria and a check that it must pass (`keep-it-running.md`, 6). Lanes never wait for the user, a silent or dead lane gets one check and one restart, and the installed mods (`ci-watch`, `memory-governor`, `merge-policy`, `ops-board`) do their part: `references/keep-it-running.md`.
+Each lane has done criteria and a check that it must pass (`keep-it-running.md`, 6). Lanes never wait for the user, a silent or dead lane gets one check and one restart, and the installed mods (`ci-watch`, `memory-governor`, `ops-board`) do their part: `references/keep-it-running.md`.
 
 ## Lane loop
 
-Each lane is a loop with no person in it: work → PR → reviewer → fix red CI and conflicts (at most 3 automatic tries for each PR) → merge on green under `merge-policy` → deploy check → verify on staging → close the ticket → `cleanup`. `ci-watch` wakes the lane at each CI event. Each lane writes the `next` field of its ticket row (up to 90 characters: what happens next and when). Each lane ends `done` or `needs-you`. Check the kill switch first (`bash ~/.claude/autonomy.sh check`). Stages and limits: `references/lane-loop.md`. A person is still needed for: a production release (a release tag), any message to other people, money, secrets, sign-ins and destructive data actions. These only become decision records. `/autonomy run lane <ticket>` runs one lane loop now.
+Each lane is a loop with no person in it: work → PR → reviewer → fix red CI and conflicts (at most 3 automatic tries for each PR) → merge on green (`merge-when-green`) → deploy check → verify on staging → close the ticket → `cleanup`. `ci-watch` wakes the lane at each CI event. Each lane writes the `next` field of its ticket row (up to 90 characters: what happens next and when). Each lane ends `done` or `needs-you`. Check the kill switch first (`bash ~/.claude/autonomy.sh check`). Stages and limits: `references/lane-loop.md`. A person is still needed for: a production release (a release tag), any message to other people, money, secrets, sign-ins and destructive data actions. These only become decision records. `/autonomy run lane <ticket>` runs one lane loop now.
 
 ## Decisions
 
@@ -87,7 +87,7 @@ With the argument `status`, dispatch nothing and plan nothing. If this session h
 - `references/branches-and-worktrees.md`: feature branch, sub-branches, merging, hot files. Read before the first branch.
 - `references/cleaning-up-worktrees.md`: removal commands, refusals, wind-down sweep. Read before the first merge and at wind-down.
 - `references/lane-loop.md`: the lane loop: stages, limits, `next`, the end states. Read when a lane starts or wakes.
-- `references/finishing-ci-and-merge.md`: leaving draft, watching CI, admin-merge to `main`. Read when CI runs or a merge is near.
+- `references/finishing-ci-and-merge.md`: leaving draft, watching CI, the checks before the merge turn. Read when CI runs or a merge is near.
 - `references/keep-the-board-current.md`: ticket statuses and comments (canonical). Read when a ticket is involved.
 - `references/guardrails-detail.md`: guardrails that never relax. Read before the first prompt and any outward action.
 - `references/lanes.md`: gather, cut lanes, start sessions, relay shared contracts, close. Read for several lanes.

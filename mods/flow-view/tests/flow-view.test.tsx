@@ -548,7 +548,7 @@ test('the Steps tab shows the step of each ticket, a step shows its parts, and a
   expect(await has(/pr-reviewer/)).toBe(false)
   await ui.press({ key: 'steps-r01' })
   expect(await has(/pr-reviewer/)).toBe(true)
-  expect(await has(/merge-when-green · merge-policy/)).toBe(true)
+  expect(await has(/merge-when-green · ci-watch/)).toBe(true)
 
   await ui.press({ key: 'pipe-done' })
   expect(await has(/Old work/)).toBe(true)

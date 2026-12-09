@@ -49,7 +49,7 @@ A set of 92 small changes to the Workflow pane. Tickets sort by need, show the P
 ### Mods and CI: a person approves, engines ranges, strict checks
 2026-11-24 · PR #50 · Mods
 
-`merge-policy` answers a merge that its file does not settle with `decider: "person"`, so only a person can approve it. Each mod has an `engines` range. `tests/mods.sh` runs `claude plugin validate` and the tests of every mod in CI. `ci-watch` has an option, `fix_turns`, that stops its fix turns.
+Each mod has an `engines` range. `tests/mods.sh` runs `claude plugin validate` and the tests of every mod in CI. `ci-watch` has an option, `fix_turns`, that stops its fix turns.
 
 Digest item: [Mods can require a person to approve](https://github.com/anthropics/claude-code/releases/tag/v2.1.304) (v2.1.304).
 
