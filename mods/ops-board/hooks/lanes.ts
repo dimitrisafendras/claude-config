@@ -149,20 +149,67 @@ export function decisionOf(l: LedgerLane, file: string, health: OpsLaneHealth, n
   }
 }
 
-/** The decisions file with the record added or replaced by id; undefined when the file is not a JSON array (change nothing then). */
-export function withDecision(text: string | undefined, rec: DecisionRecord): string | undefined {
-  let list: unknown[] = []
-  if (text !== undefined && text.trim() !== '') {
-    try {
-      const j = JSON.parse(text) as unknown
-      if (!Array.isArray(j)) return undefined
-      list = j
-    } catch {
-      return undefined
-    }
+/** The arguments of `decisions.sh add` for a record. The one writer of the decision file is decisions.sh; the mod never writes the file. */
+export function decisionArgs(rec: DecisionRecord, src: string): string[] {
+  return [
+    'add',
+    '--id', rec.id,
+    ...(rec.ticket !== null ? ['--ticket', rec.ticket] : []),
+    '--question', rec.question,
+    '--option', rec.options[0],
+    '--option', rec.options[1],
+    '--default', rec.default,
+    '--deadline', rec.deadline,
+    ...(rec.reversible ? [] : ['--irreversible']),
+    '--src', src,
+  ]
+}
+
+// ---------- the lane tool: the ledger row written by code ----------
+
+/** What a call of the `lane` tool says about one lane. */
+export type LanePatch = {
+  ticket: string
+  /** The lane letter; a new lane gets the first letter that is free. */
+  lane?: string
+  session?: string
+  name?: string
+  branch?: string
+  worktree?: string
+  pr?: number | null
+  state?: string
+  note?: string
+}
+
+/** The file name of the ledger of a repo for a day: `<repo>-<YYYY-MM-DD>.json` in ~/.claude/paralel. */
+export function ledgerName(repo: string, ms: number): string {
+  const name = (repo.split('/').pop() ?? repo).replace(/[^\w.-]+/g, '-')
+  return `${name === '' ? 'repo' : name}-${dayOf(ms)}.json`
+}
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+/** The ledger with one lane row added or changed. The row of a ticket is found by its `items`; other fields of the row and of the file stay. */
+export function upsertLane(old: Ledger | undefined, repo: string, p: LanePatch, nowIso: string): Ledger {
+  const lanes: LedgerLane[] = [...(old?.lanes ?? [])]
+  let at = lanes.findIndex(l => (l.items ?? []).includes(p.ticket))
+  if (at < 0) {
+    const used = new Set(lanes.map(l => l.lane))
+    const letter = p.lane !== undefined && p.lane !== '' && !used.has(p.lane) ? p.lane : [...LETTERS].find(c => !used.has(c)) ?? `L${lanes.length + 1}`
+    lanes.push({ lane: letter, items: [p.ticket], name: `lane-${letter.toLowerCase()}`, restarts: 0 })
+    at = lanes.length - 1
   }
-  const rest = list.filter(x => !(typeof x === 'object' && x !== null && (x as { id?: unknown }).id === rec.id))
-  return JSON.stringify([...rest, rec], null, 2) + '\n'
+  const was = lanes[at] ?? {}
+  const row: LedgerLane & { worktree?: string; note?: string } = { ...was, lastReport: nowIso }
+  if (p.session !== undefined) row.session = p.session
+  if (p.name !== undefined) row.name = p.name
+  if (p.branch !== undefined) row.branch = p.branch
+  if (p.worktree !== undefined) row.worktree = p.worktree
+  if (p.pr !== undefined) row.pr = p.pr
+  if (p.state !== undefined) row.state = p.state
+  if (p.note !== undefined) row.note = p.note
+  lanes[at] = row
+  return { ...old, repo: old?.repo ?? repo, started: old?.started ?? nowIso, updated: nowIso, lanes }
 }
 
 /** True when the ledger names this session as its coordinator. */

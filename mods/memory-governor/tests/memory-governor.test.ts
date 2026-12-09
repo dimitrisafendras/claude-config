@@ -158,36 +158,43 @@ test('parseCount and takeTurn: one count per local day, refused at the cap', () 
   expect(capMessage(full.count, 'An automatic turn')).toMatch(/daily cap reached: 60 of 60 automatic turns today \(2026-11-25\), all loops together/)
 })
 
-// A world with a file system: the counter file, its lock folder and mv.
-function capWorld(on: On, start: string | undefined) {
+// On Windows the test engine turns /Users/test into E:\Users\test. The paths are kept the way a Linux path is written.
+const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
+
+// A world with a file system: the counter file, its lock folder and mv. Every file command comes through `bash -c`.
+function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boolean } = {}) {
   const files = new Map<string, string>()
   if (start !== undefined) files.set(TURNS, start)
   const dirs = new Set<string>()
   const toasts: string[] = []
-  mock.clock(on, { now: NOW })
+  const calls: string[][] = []
+  const clock = mock.clock(on, { now: NOW })
   mock.store(on)
   mock.env(on, { HOME: '/Users/test' })
   const done = (exitCode = 0): { value: ProcessRunResult } => ({ value: { exitCode, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', (_, e) => {
-    const [cmd, a, b, c] = e.argv
-    if (cmd === 'mkdir' && a === '-p') return done()
-    if (cmd === 'mkdir' && a !== undefined) {
-      if (dirs.has(a)) return done(1)
-      dirs.add(a)
-      return done()
-    }
-    if (cmd === 'rmdir' && a !== undefined) return done(dirs.delete(a) ? 0 : 1)
-    if (cmd === 'mv' && b !== undefined && c !== undefined) {
-      files.set(c, files.get(b) ?? '')
-      files.delete(b)
-      return done()
+    calls.push([...e.argv])
+    const [cmd, flag, script, , x, y] = e.argv
+    if (cmd === 'bash' && flag === '-c' && x !== undefined) {
+      if (script === 'mkdir -p "$1"') return done(opts.isMkdirBroken === true ? 1 : 0)
+      if (script === 'mkdir "$1"') {
+        if (dirs.has(x)) return done(1)
+        dirs.add(x)
+        return done()
+      }
+      if (script === 'rmdir "$1"') return done(dirs.delete(x) ? 0 : 1)
+      if (script === 'mv -f "$1" "$2"' && y !== undefined) {
+        files.set(norm(y), files.get(norm(x)) ?? '')
+        files.delete(norm(x))
+        return done()
+      }
     }
     return { value: { exitCode: 0, stdout: ROOM.line + '\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  on('fs.exists', (_, e) => ({ value: files.has(e.path) }))
-  on('fs.read', (_, e) => ({ value: files.get(e.path) ?? '' }) as never)
+  on('fs.exists', (_, e) => ({ value: files.has(norm(e.path)) }))
+  on('fs.read', (_, e) => ({ value: files.get(norm(e.path)) ?? '' }) as never)
   on('fs.write', (_, e) => {
-    files.set(e.path, e.text)
+    files.set(norm(e.path), e.text)
     return { value: undefined }
   })
   on('ui.status', () => ({ value: undefined }))
@@ -199,7 +206,7 @@ function capWorld(on: On, start: string | undefined) {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('tool.call', () => ({ result: {} }))
-  return { files, dirs, toasts }
+  return { files, dirs, toasts, calls, clock }
 }
 
 test('an automatic prompt takes one turn from the shared file; a typed prompt takes none', async ($, on) => {
@@ -237,4 +244,55 @@ test('a count of yesterday starts again at 0', async ($, on) => {
   const r = await $.prompt.submit({ text: 'lane B: status?', wait: false, origin: { kind: 'plugin', name: 'ops-board' } })
   expect(r.drop).toBeUndefined()
   expect(JSON.parse(w.files.get(TURNS) ?? '{}')).toEqual({ day: '2026-11-25', count: 1, cap: 60, by: { 'ops-board': 1 } })
+})
+
+test('the folder is missing (an old install): the counter makes it and the first turn is counted', async ($, on) => {
+  const w = capWorld(on, undefined)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r = await $.prompt.submit({ text: 'ci: PR 7 is red', wait: false, origin: { kind: 'plugin', name: 'ci-watch' } })
+  expect(r.drop).toBeUndefined()
+  // The folder is made with one bash command, then the counter file is written.
+  expect(w.calls.some(a => a[0] === 'bash' && a[1] === '-c' && a[2] === 'mkdir -p "$1"' && a[4] === '/Users/test/.claude/autonomy')).toBe(true)
+  expect(JSON.parse(w.files.get(TURNS) ?? '{}')).toEqual({ day: '2026-11-25', count: 1, cap: 60, by: { 'ci-watch': 1 } })
+  expect(w.toasts).toHaveLength(0)
+  // No bare mkdir, mv or rmdir: a desktop app on Windows may not have them on its PATH.
+  expect(w.calls.filter(a => ['mkdir', 'mv', 'rmdir'].includes(a[0] ?? '')).length).toBe(0)
+})
+
+test('the counter cannot be used: the turn runs, and one toast says why', async ($, on) => {
+  const w = capWorld(on, undefined, { isMkdirBroken: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  for (let i = 0; i < 2; i++) {
+    const r = await $.prompt.submit({ text: `ci: PR ${i}`, wait: false, origin: { kind: 'plugin', name: 'ci-watch' } })
+    expect(r.drop).toBeUndefined()
+  }
+  expect(w.toasts).toHaveLength(1)
+  expect(w.toasts[0]).toMatch(/the daily turn counter cannot be used \(.*cannot make .*autonomy/)
+  expect(w.toasts[0]).toMatch(/Automatic turns are not capped until it works/)
+  const status = await $.command.run({ ...CMD, command: 'memgov', args: 'status' })
+  expect(status.text).toMatch(/Last error: turn counter: /)
+})
+
+test('at the cap one decision record and the events are written through decisions.sh and events.sh', async ($, on) => {
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 60, cap: 60, by: { 'ci-watch': 60 } }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  for (const name of ['ci-watch', 'ops-board']) {
+    const r = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'plugin', name } })
+    expect(r.drop).toMatch(/daily cap reached/)
+  }
+  await w.clock.settle()
+  const decisions = w.calls.filter(a => a[1]?.endsWith('/.claude/decisions.sh'))
+  expect(decisions).toHaveLength(1)
+  const d = decisions[0] ?? []
+  expect(d[0]).toBe('bash')
+  expect(d.slice(2, 4)).toEqual(['add', '--id'])
+  expect(d[4]).toBe('memory-governor-cap-2026-11-25')
+  expect(d).toContain('--default')
+  expect(d[d.indexOf('--default') + 1]).toBe('wait until local midnight')
+  expect(d[d.indexOf('--src') + 1]).toBe('memory-governor')
+  const events = w.calls.filter(a => a[1]?.endsWith('/.claude/events.sh')).map(a => a[4])
+  expect(events.filter(e => e === 'prompt-dropped')).toHaveLength(2)
+  expect(events.filter(e => e === 'cap-reached')).toHaveLength(1)
+  // The counter did not change, and no file other than the counter exists.
+  expect(JSON.parse(w.files.get(TURNS) ?? '{}').count).toBe(60)
 })

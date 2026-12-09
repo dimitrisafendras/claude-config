@@ -30,6 +30,83 @@ async function lineOut($: $T, text: string | undefined): Promise<void> {
   }
 }
 
+// ---------- install drift ----------
+
+/** What the repo gives and ~/.claude lacks. `repo` is undefined when the record of the repo is missing. */
+export type InstallDrift = { repo: string | undefined; missing: string[]; total: number }
+
+const NAMES_SHOWN = 4
+const FIX = 'run install.sh in the main checkout'
+
+/** The toast for a drift: the count, the first names and the fix. */
+export function driftMessage(d: InstallDrift): string {
+  const names = d.missing.slice(0, NAMES_SHOWN).join(', ') + (d.missing.length > NAMES_SHOWN ? ', ...' : '')
+  return `connect-doctor: install is out of date: ${d.missing.length} of ${d.total} items are not in ~/.claude (${names}). The loops stop on a missing script. Fix: ${FIX}.`
+}
+
+/** The short text for the status line. */
+export function driftStatus(d: InstallDrift): string {
+  return `install ${d.missing.length} missing: ${FIX}`
+}
+
+/**
+ * Compares what the repo provides (claude/scripts/*, claude/layers.conf, claude/skills/*, routines/*.md) with what is
+ * linked in ~/.claude, plus the folders that the loops write to. Read only. The repo is the one in ~/.claude/claude-config.repo.
+ * Returns undefined when there is no home folder. Never throws.
+ */
+export async function installDrift($: $T): Promise<InstallDrift | undefined> {
+  try {
+    const home = await homeDir($)
+    if (home === '') return undefined
+    const dot = `${home}/.claude`
+    let repo = ''
+    try {
+      repo = String(await $.fs.read(`${dot}/claude-config.repo`)).replace(/\r/g, '').split('\n')[0]?.trim().replace(/\\/g, '/').replace(/[/]+$/, '') ?? ''
+    } catch {
+      repo = ''
+    }
+    if (repo === '') return { repo: undefined, missing: ['claude-config.repo'], total: 1 }
+    // item: what the person sees; path: where it must be in ~/.claude
+    const want: { item: string; path: string }[] = []
+    try {
+      for (const f of await $.fs.list(`${repo}/claude/scripts`)) {
+        if (f.kind === 'file' || f.isLink === true) want.push({ item: f.name, path: `${dot}/${f.name}` })
+      }
+      if (await $.fs.exists(`${repo}/claude/layers.conf`)) want.push({ item: 'layers.conf', path: `${dot}/layers.conf` })
+      for (const f of await $.fs.list(`${repo}/claude/skills`)) {
+        if (f.kind === 'dir' || f.isLink === true) want.push({ item: `skill ${f.name}`, path: `${dot}/skills/${f.name}` })
+      }
+      for (const f of await $.fs.list(`${repo}/routines`)) {
+        if (f.name.endsWith('.md')) want.push({ item: `routine ${f.name.slice(0, -3)}`, path: `${dot}/routines/${f.name}` })
+      }
+    } catch {
+      return { repo, missing: [`the repo folder ${repo} (claude-config.repo)`], total: 1 }
+    }
+    for (const d of ['autonomy', 'claims', 'routines/reports']) want.push({ item: `folder ${d}`, path: `${dot}/${d}` })
+    const there = await Promise.all(want.map(w => $.fs.exists(w.path).catch(() => false)))
+    return { repo, missing: want.filter((_, i) => !there[i]).map(w => w.item), total: want.length }
+  } catch {
+    return undefined
+  }
+}
+
+// The last drift, for the status line and /mcp-doctor.
+let drift: InstallDrift | undefined
+
+async function refreshDrift($: $T): Promise<void> {
+  const d = await installDrift($)
+  drift = d !== undefined && d.missing.length > 0 ? d : undefined
+}
+
+async function driftCheck($: $T): Promise<void> {
+  await refreshDrift($)
+  if (drift === undefined) return
+  $.ui.toast(driftMessage(drift), { timeoutMs: 10000 })
+  await lineOut($, driftStatus(drift))
+}
+
+const withDrift = (line: string): string => (drift === undefined ? line : `${line} · ${driftStatus(drift)}`)
+
 // Module caches: rebuilt by the next check after a reload.
 let toolServer = new Map<string, string>()
 const triedAt = new Map<string, number>()
@@ -222,7 +299,7 @@ async function check($: $T, isAtStart: boolean): Promise<DoctorReport | undefine
   isChecking = true
   try {
     const r = await runCheck($)
-    await lineOut($, statusOf(r))
+    await lineOut($, withDrift(statusOf(r)))
     const message = messageOf(r)
     if (isAtStart && message !== undefined) {
       $.ui.toast(message, { timeoutMs: 10000 })
@@ -252,6 +329,12 @@ async function serverOfTool($: $T, tool: string): Promise<string | undefined> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
+      // Cheap, read only, and off the first prompt's path.
+      void driftCheck($).catch(() => undefined)
+    } catch {
+      // The drift line is only a hint.
+    }
+    try {
       await $.command.register({
         // /doctor is Claude Code's own command: $.command.register refuses it.
         name: 'mcp-doctor',
@@ -269,8 +352,10 @@ export const register: Register = on => {
 
   on('command.run', { command: 'mcp-doctor' }, async $ => {
     try {
+      await refreshDrift($).catch(() => undefined)
       const r = (await check($, false)) ?? (await runCheck($))
-      return { text: `connect-doctor (${statusOf(r)})\n\n${tableOf(r)}` }
+      const install = drift === undefined ? '' : `\n\nInstall: ${drift.missing.length} of ${drift.total} items are not in ~/.claude: ${drift.missing.join(', ')}. Fix: ${FIX}.`
+      return { text: `connect-doctor (${statusOf(r)})\n\n${tableOf(r)}${install}` }
     } catch (err) {
       return { text: `connect-doctor: the check failed (${err instanceof Error ? err.message : String(err)}).` }
     }
