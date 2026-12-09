@@ -22,10 +22,37 @@ import { autoMergeDecision, type MergePr, type Method } from './merge-rules.js'
 //   verify turn (the `deploy` skill on staging), failure a fix try on a
 //   follow-up PR. No deploy run in 20 minutes: straight to close and clean.
 // - Close and clean: when the verify turn ends, one turn closes the ticket and
-//   removes the lane worktree and branch (the `cleanup` skill rules).
+//   removes the lane worktree and branch (the `cleanup` skill rules). ci-watch
+//   saves the phase `verify` before the verify turn starts, so `turn.start` can
+//   record the turn. No end of the verify turn in 30 minutes: the close turn
+//   starts with "not verified" and one decision record.
 // - Limits: at most 60 automatic turns a day (local midnight resets the
-//   count). At the cap ci-watch stops and stores one decision record.
+//   count). At the cap ci-watch stops and writes one decision record.
+//   A prompt that another mod drops (for example the shared cap of
+//   memory-governor) is no turn: the count goes back and the event waits.
 // With `off`, ci-watch acts as before the loop (0.2.x).
+//
+// Lease: each watch entry has `leaseUntil`, which its session renews at each
+// poll. When a session ends, its lease runs out. Then another session adopts the
+// entry at its start or at its next poll: first a session whose working folder
+// is the same repo, after one more lease time any session. The adopter writes a
+// claim on the entry, reads it again at least one minute later, and moves the
+// entry only when the claim is still its own. The entry keeps its fix-try count
+// and its phase. An entry with no lease (from before 0.7.0) is not adopted.
+//
+// Option `flakyChecks` (default empty): known flaky checks, for example
+// `owner/name: e2e*, smoke; owner/*: flaky-*` (`*` is any text; a pattern with no
+// repo applies to every repo). When the only red checks of a PR all match,
+// ci-watch runs `gh run rerun <run id> --failed` one time for each head commit.
+// It starts no turn and counts no fix try. The same red on the same commit
+// again goes the normal fix-try way.
+//
+// Decision records: ci-watch writes them itself with
+// `bash ~/.claude/decisions.sh add ...` and tells the model the id. When the
+// script is missing or fails, the turn text has the record as JSON, as before.
+// Events: one JSON line for each step in ~/.claude/autonomy/events.jsonl
+// ({ ts, src: "ci-watch", event, repo, pr, session, detail }). A failed write
+// never stops a hook.
 //
 // Option `autoMerge` (default true): ci-watch merges the user's own PRs by itself when CI
 // turns green, so nobody types "merge N when green". There is one rule for every repo and no rule
@@ -72,6 +99,8 @@ let loopOn = true
 let autoMergeOn = true
 /** Repos that the option autoMerge leaves alone (option autoMergeSkip). `owner/*` is every repo of an owner. */
 let autoMergeSkip: string[] = []
+/** Known flaky checks (option flakyChecks). */
+let flaky: FlakyRule[] = []
 /** What the model is told the watch does, for the option's value. */
 const effect = () =>
   fixTurns
@@ -84,13 +113,25 @@ const MAX_MS = 600_000
 const PRUNE_MS = 14 * 24 * 3600 * 1000
 const KEY_PREFIX = 'watch/'
 const PR_FIELDS =
-  'statusCheckRollup,mergeable,mergeStateStatus,state,reviewDecision,url,title,baseRefName,mergeCommit,isDraft,author,headRefName,labels'
+  'statusCheckRollup,mergeable,mergeStateStatus,state,reviewDecision,url,title,baseRefName,mergeCommit,isDraft,author,headRefName,headRefOid,labels'
 const RUN_FIELDS = 'databaseId,status,conclusion,workflowName,name,url'
 export const MAX_TRIES = 3
 export const DAY_CAP = 60
 const DEPLOY_GRACE_MS = 20 * 60_000
+/** The verify turn has this long to end, from the time ci-watch asked for it. */
+export const VERIFY_MS = 30 * 60_000
+/** A watch entry with no poll of its session for this long can be adopted. Longer than MAX_MS. */
+export const LEASE_MS = 15 * 60_000
+/** An adopter reads its claim again after at least this long before it moves the entry. */
+const CLAIM_SETTLE_MS = 60_000
+/** A claim that its session did not complete in this long is void. */
+const CLAIM_TTL_MS = 10 * 60_000
+/** A session in another repo waits this long more than a session in the same repo before it adopts. */
+const OTHER_REPO_WAIT_MS = LEASE_MS
 const DECIDE_MS = 24 * 3600 * 1000
 const OFF_FILE = '.claude/autonomy.off'
+const DECISIONS_SCRIPT = '.claude/decisions.sh'
+const EVENTS_DIR = '.claude/autonomy'
 const DAY_KEY = 'loop/day'
 const DECISIONS_KEY = 'loop/decisions'
 const DEPLOY_RE = /deploy|staging/i
@@ -134,6 +175,50 @@ type Entry = {
   baseRefName?: string
   /** The id of the verify turn, from `turn.start`. */
   verifyTurn?: string
+  /** When ci-watch asked for the verify turn. The close turn starts VERIFY_MS later at the latest. */
+  verifyAskedAt?: number
+  /** Until when the owner session holds the entry. Its poll renews it; after it another session may adopt the entry. */
+  leaseUntil?: number
+  /** The session that claimed the entry after its lease ran out, and when. */
+  claimBy?: string
+  claimAt?: number
+  /** The session that held the entry before this session adopted it. */
+  adoptedFrom?: string
+  /** The head commit whose known flaky checks ci-watch ran again. */
+  flakyRerunSha?: string
+}
+
+/** One line of the option flakyChecks: a repo (`owner/name`, `owner/*` or `*`) and its check name patterns. */
+export type FlakyRule = { repo: string; patterns: string[] }
+
+const FLAKY_REPO_RE = /^\s*([\w.-]+\/(?:[\w.-]+|\*)|\*)\s*:\s*(.*)$/
+
+/** Reads the option flakyChecks: entries split by `;` or a new line, each `repo: pattern, pattern` or only patterns. */
+export function parseFlaky(text: string): FlakyRule[] {
+  const out: FlakyRule[] = []
+  for (const part of text.split(/[;\n]+/)) {
+    if (!part.trim()) continue
+    const m = FLAKY_REPO_RE.exec(part)
+    const repo = m?.[1] ? m[1].toLowerCase() : '*'
+    const patterns = (m ? (m[2] ?? '') : part)
+      .split(',')
+      .map(p => p.trim())
+      .filter(Boolean)
+    if (patterns.length) out.push({ repo, patterns })
+  }
+  return out
+}
+
+const globRe = (p: string) => new RegExp(`^${p.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i')
+
+/** True when a check of a repo is a known flaky check. */
+export function isFlaky(rules: readonly FlakyRule[], repo: string, check: string): boolean {
+  const r = repo.toLowerCase()
+  return rules.some(
+    x =>
+      (x.repo === '*' || x.repo === r || (x.repo.endsWith('/*') && r.startsWith(x.repo.slice(0, -1)))) &&
+      x.patterns.some(p => globRe(p).test(check)),
+  )
 }
 
 /** A decision record of the shared contract: one JSON object. */
@@ -180,6 +265,7 @@ type PrView = MergePr & {
   url?: string
   title?: string
   baseRefName?: string
+  headRefOid?: string
   mergeCommit?: { oid?: string } | null
 }
 
@@ -193,6 +279,12 @@ let isTicking = false
 let allowPoll = false
 let lastError: string | undefined
 let myLogin: string | undefined
+/** The repo of the session's working folder (owner/name, lower case), '' when none. */
+let myRepo: string | undefined
+/** The bash to run scripts with. */
+let bashBin: string | undefined
+/** The last dropped prompt, so one drop gives one event and not one at each poll. */
+let lastDrop: string | undefined
 
 // ---------- parsing ----------
 
@@ -416,17 +508,187 @@ async function addWatch($: $T, ref: PrRef): Promise<{ entry: Entry; isNew: boole
   const k = keyOf(s, ref)
   const old = (await $.store.get(k)) as Entry | undefined
   if (old) return { entry: old, isNew: false }
+  const now = await $.clock.now()
   const entry: Entry = {
     sessionId: s,
     repo: ref.repo,
     number: ref.number,
     url: ref.url ?? `https://github.com/${ref.repo}/pull/${ref.number}`,
-    addedAt: await $.clock.now(),
+    addedAt: now,
+    leaseUntil: now + LEASE_MS,
   }
   await save($, entry)
+  await emit($, 'watch-added', entry)
   await showStatus($)
   return { entry, isNew: true }
 }
+
+// ---------- lease ----------
+
+/** The repo of the session's working folder, from `git remote get-url origin`; '' when it has none. */
+async function repoOfSession($: $T): Promise<string> {
+  if (myRepo !== undefined) return myRepo
+  try {
+    const r = await $.process.run(['git', '-C', await $.session.cwd(), 'remote', 'get-url', 'origin'], { timeoutMs: 5000 })
+    const m = r.exitCode === 0 ? /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/.exec(r.stdout.trim()) : null
+    myRepo = m?.[1] ? m[1].toLowerCase() : ''
+  } catch {
+    myRepo = ''
+  }
+  return myRepo
+}
+
+/** Renews the lease of each own entry, and clears a claim of another session on it. */
+async function renew($: $T, list: Entry[], now: number): Promise<Entry[]> {
+  const out: Entry[] = []
+  for (const e of list) {
+    const n: Entry = { ...e, leaseUntil: now + LEASE_MS, claimBy: undefined, claimAt: undefined }
+    await save($, n)
+    out.push(n)
+  }
+  return out
+}
+
+/**
+ * Adopts the entries of other sessions whose lease ran out. Two steps, so two sessions never both take one entry:
+ * 1. Claim: write `claimBy` on the old entry. 2. At least CLAIM_SETTLE_MS later: read it again, and move the entry
+ * to this session only when the claim is still this session's. A store write is atomic, so the last claim wins and
+ * every other claimer sees that at its second read.
+ */
+async function adopt($: $T): Promise<void> {
+  const me = await sessionOf($)
+  const now = await $.clock.now()
+  const mine = `${KEY_PREFIX}${me}/`
+  for (const k of await $.store.keys()) {
+    if (!k.startsWith(KEY_PREFIX) || k.startsWith(mine)) continue
+    const v = (await $.store.get(k)) as Entry | undefined
+    // An entry with no lease is from before 0.7.0: it is not adopted (the prune removes it after 14 days).
+    if (!v || typeof v.number !== 'number' || typeof v.leaseUntil !== 'number' || v.leaseUntil > now) continue
+    if (v.claimBy === me) {
+      // This read is the second read: the claim was written at an earlier pass, at least CLAIM_SETTLE_MS ago.
+      if (now - (v.claimAt ?? now) < CLAIM_SETTLE_MS) continue
+      if (!(await entryOf($, v))) {
+        // The new key first, then the old key goes: a stop between the two leaves a copy, never a loss.
+        // The verify turn of the old session cannot end here, and a green PR gets its merge turn again.
+        const moved: Entry = {
+          ...v,
+          sessionId: me,
+          leaseUntil: now + LEASE_MS,
+          adoptedFrom: v.sessionId,
+          claimBy: undefined,
+          claimAt: undefined,
+          verifyTurn: undefined,
+          signature: undefined,
+          merging: undefined,
+        }
+        await save($, moved)
+        await emit($, 'adopted', moved, { from: v.sessionId, phase: moved.phase ?? 'ci', tries: moved.tries ?? 0 })
+        $.ui.toast(`ci-watch adopted ${label(moved)} from an ended session`)
+      }
+      await $.store.delete(k)
+      continue
+    }
+    if (v.claimBy !== undefined && now - (v.claimAt ?? 0) < CLAIM_TTL_MS) continue
+    const wait = v.repo.toLowerCase() === (await repoOfSession($)) ? 0 : OTHER_REPO_WAIT_MS
+    if (now - v.leaseUntil < wait) continue
+    // This session watches the PR already: the old entry only goes.
+    if (await entryOf($, v)) {
+      await $.store.delete(k)
+      continue
+    }
+    await $.store.set(k, { ...v, claimBy: me, claimAt: now })
+  }
+}
+
+// ---------- decisions and events ----------
+
+/** The bash for the scripts. On Windows the bash on PATH can be WSL, so Git Bash comes first. */
+async function bashOf($: $T, home: string): Promise<string> {
+  if (bashBin) return bashBin
+  const set = await $.env.get('CLAUDE_CODE_GIT_BASH_PATH')
+  if (set) return (bashBin = set)
+  if (/^[A-Za-z]:\//.test(home)) {
+    const git = 'C:/Program Files/Git/bin/bash.exe'
+    if (await $.fs.exists(git).catch(() => false)) return (bashBin = git)
+  }
+  return (bashBin = 'bash')
+}
+
+/** Appends one event line to ~/.claude/autonomy/events.jsonl. It never throws. */
+async function emit($: $T, event: string, e?: { repo: string; number: number }, detail: Record<string, unknown> = {}): Promise<void> {
+  try {
+    const home = (await homeDir($))?.replace(/\/+$/, '')
+    if (!home) return
+    const line = JSON.stringify({
+      ts: new Date(await $.clock.now()).toISOString(),
+      src: 'ci-watch',
+      event,
+      repo: e?.repo ?? null,
+      pr: e?.number ?? null,
+      session: await sessionOf($),
+      detail,
+    })
+    const r = await $.process.run(
+      [await bashOf($, home), '-c', 'mkdir -p "$1" && printf "%s\\n" "$2" >> "$1/events.jsonl"', 'ci-watch-event', `${home}/${EVENTS_DIR}`, line],
+      { timeoutMs: 5000 },
+    )
+    if (r.exitCode !== 0) lastError = `event ${event} not written: ${r.stderr.trim().slice(0, 200)}`
+  } catch (err) {
+    lastError = `event ${event} not written: ${String(err)}`
+  }
+}
+
+/** The path of the decisions script, or undefined when it is not there. */
+async function decisionsScript($: $T): Promise<string | undefined> {
+  const home = (await homeDir($))?.replace(/\/+$/, '')
+  if (!home) return undefined
+  const path = `${home}/${DECISIONS_SCRIPT}`
+  try {
+    return (await $.fs.exists(path)) ? path : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A decision record and whether ci-watch wrote it with the decisions script. */
+type Written = { rec: DecisionRecord; isWritten: boolean }
+
+const isoSec = (iso: string) => iso.replace(/\.\d{3}Z$/, 'Z')
+
+/** The argv of `decisions.sh add` for a record, after the script path. */
+function addArgs(d: DecisionRecord): string[] {
+  return [
+    'add',
+    '--id', d.id,
+    ...(d.ticket ? ['--ticket', d.ticket] : []),
+    '--question', d.question,
+    '--option', d.options[0],
+    '--option', d.options[1],
+    '--default', d.default,
+    '--deadline', isoSec(d.deadline),
+    ...(d.reversible ? [] : ['--irreversible']),
+  ]
+}
+
+/** Writes a decision record with `bash ~/.claude/decisions.sh add`. isWritten false: the script is missing or failed. */
+async function writeRecord($: $T, rec: DecisionRecord): Promise<Written> {
+  try {
+    const script = await decisionsScript($)
+    const home = (await homeDir($))?.replace(/\/+$/, '')
+    if (!script || !home) return { rec, isWritten: false }
+    const r = await $.process.run([await bashOf($, home), script, ...addArgs(rec)], { timeoutMs: 15_000 })
+    if (r.exitCode === 0) return { rec, isWritten: true }
+    lastError = `decisions.sh add ${rec.id} failed: ${r.stderr.trim().slice(0, 200)}`
+  } catch (err) {
+    lastError = `decisions.sh add ${rec.id} failed: ${String(err)}`
+  }
+  return { rec, isWritten: false }
+}
+
+const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+
+/** The command line that writes a record, for a turn where only the model can tell if the record is needed. */
+const addCommand = (d: DecisionRecord) => `bash ~/${DECISIONS_SCRIPT} ${addArgs(d).map(a => (a.startsWith('--') || a === 'add' ? a : shq(a))).join(' ')}`
 
 async function prune($: $T) {
   const now = await $.clock.now()
@@ -522,7 +784,8 @@ async function isOff($: $T): Promise<boolean> {
   }
 }
 
-type Day = { day: string; count: number; capped?: boolean }
+/** The one daily counter of automatic turns. `record`: where the cap record went (the script, or the store as before). */
+type Day = { day: string; count: number; capped?: boolean; record?: 'script' | 'store' }
 
 async function today($: $T): Promise<Day> {
   const day = dayOf(await $.clock.now())
@@ -530,8 +793,10 @@ async function today($: $T): Promise<Day> {
   return old?.day === day ? old : { day, count: 0 }
 }
 
-/** Takes one automatic turn of the daily cap. At the cap: false, and one decision record for the day. */
-async function takeTurn($: $T): Promise<boolean> {
+type Ref = { repo: string; number: number }
+
+/** Takes one automatic turn of the daily cap. At the cap: false, and one decision record and one event for the day. */
+async function takeTurn($: $T, e?: Ref): Promise<boolean> {
   if (!loopOn) return true
   const cur = await today($)
   if (cur.count < DAY_CAP) {
@@ -539,9 +804,10 @@ async function takeTurn($: $T): Promise<boolean> {
     return true
   }
   if (!cur.capped) {
+    // The flag goes first: the cap writes its record one time, not one time for each held event.
     await $.store.set(DAY_KEY, { ...cur, capped: true })
     const now = await $.clock.now()
-    await recordDecision($, {
+    const rec: DecisionRecord = {
       id: `ci-watch-cap-${cur.day}`,
       ticket: null,
       question: `daily cap reached: ci-watch started ${DAY_CAP} automatic turns today and starts no more. Go on today?`,
@@ -549,7 +815,11 @@ async function takeTurn($: $T): Promise<boolean> {
       default: 'wait until local midnight',
       deadline: nextMidnight(now),
       reversible: true,
-    })
+    }
+    const w = await writeRecord($, rec)
+    if (!w.isWritten) await recordDecision($, rec)
+    await $.store.set(DAY_KEY, { ...cur, capped: true, record: w.isWritten ? 'script' : 'store' })
+    await emit($, 'cap-reached', e, { cap: DAY_CAP, day: cur.day, record: rec.id })
     const text = `ci-watch: daily cap reached (${DAY_CAP} automatic turns). No more turns until midnight; /ci-watch list shows the decision record.`
     $.ui.toast(text)
     void $.ui.notify(text, { title: 'ci-watch' }).catch(() => undefined)
@@ -557,16 +827,46 @@ async function takeTurn($: $T): Promise<boolean> {
   return false
 }
 
-/** Starts one automatic turn, after the kill switch and the daily cap. False when it started none. */
-async function startTurn($: $T, text: string): Promise<boolean> {
-  if (await isOff($)) return false
-  if (!(await takeTurn($))) return false
-  await $.prompt.submit({ text })
-  return true
+/** Gives back one turn of the daily count, for a prompt that did not start a turn. */
+async function giveBack($: $T): Promise<void> {
+  if (!loopOn) return
+  const cur = await today($)
+  if (cur.count > 0) await $.store.set(DAY_KEY, { ...cur, count: cur.count - 1 })
 }
 
-function record(e: Pick<Entry, 'repo' | 'number' | 'title'>, kind: string, question: string, options: [string, string], now: number, reversible = true): string {
-  const d: DecisionRecord = {
+/**
+ * Starts one automatic turn, after the kill switch and the daily cap. False when it started none: a gate held it,
+ * or `$.prompt.submit` did not take the prompt (another mod dropped it, or it failed). Then the count goes back and
+ * the caller keeps the event for the next poll. The text can be a function: it runs only after the gates, so a
+ * decision record in it is written only for a turn that starts.
+ */
+async function startTurn($: $T, text: string | (() => Promise<string>), e?: Ref): Promise<boolean> {
+  if (await isOff($)) return false
+  if (!(await takeTurn($, e))) return false
+  let why: string | undefined
+  try {
+    const body = typeof text === 'string' ? text : await text()
+    const r = (await $.prompt.submit({ text: body })) as unknown as { drop?: unknown } | undefined
+    if (r && typeof r.drop === 'string') why = r.drop || 'dropped'
+  } catch (err) {
+    why = `submit failed: ${String(err)}`
+  }
+  if (why === undefined) {
+    lastDrop = undefined
+    return true
+  }
+  await giveBack($)
+  lastError = `a prompt was not taken: ${why.slice(0, 200)}`
+  const key = `${e ? label(e) : ''}:${why}`
+  if (key !== lastDrop) {
+    lastDrop = key
+    await emit($, 'prompt-dropped', e, { reason: why.slice(0, 300) })
+  }
+  return false
+}
+
+function record(e: Pick<Entry, 'repo' | 'number' | 'title'>, kind: string, question: string, options: [string, string], now: number, reversible = true): DecisionRecord {
+  return {
     id: `ci-watch-${e.repo.replace(/[^\w.-]/g, '-')}-${e.number}-${kind}`,
     ticket: ticketOf(e.title),
     question,
@@ -575,12 +875,29 @@ function record(e: Pick<Entry, 'repo' | 'number' | 'title'>, kind: string, quest
     deadline: new Date(now + DECIDE_MS).toISOString(),
     reversible,
   }
-  return JSON.stringify(d)
 }
 
 const nextNote = (text: string) => ` Write \`next\` on the ticket row: "${text.slice(0, 90)}".`
-const needsYou = (e: Pick<Entry, 'repo' | 'number' | 'title'>, rec: string, next: string) =>
-  ` Write this decision record (one JSON object) in the ticket and in your report: ${rec} Mark the ticket needs-you.${nextNote(next)}`
+
+/** The needs-you part of a turn: the id of the record that ci-watch wrote, or the record itself when it could not. */
+const needsYou = (w: Written, next: string) =>
+  (w.isWritten
+    ? ` ci-watch wrote the decision record ${w.rec.id} with ~/${DECISIONS_SCRIPT} (default "${w.rec.default}" at ${isoSec(w.rec.deadline)}). Name the id ${w.rec.id} in the ticket and in your report.`
+    : ` ci-watch could not write the decision record (~/${DECISIONS_SCRIPT} is missing or failed). Write this decision record (one JSON object) in the ticket and in your report: ${JSON.stringify(w.rec)}`) +
+  ` Mark the ticket needs-you.${nextNote(next)}`
+
+/** Writes the record, then gives the needs-you part of the turn. */
+const decide = async ($: $T, rec: DecisionRecord, next: string) => needsYou(await writeRecord($, rec), next)
+
+/**
+ * The needs-you part for a record that only the model can tell is needed (a refused merge, a failed verify): the
+ * command that writes it with the script, or the record itself when the script is not there.
+ */
+const ifNeeded = (rec: DecisionRecord, hasScript: boolean, next: string, lead = 'Then') =>
+  (hasScript
+    ? ` ${lead} write the decision record with \`${addCommand(rec)}\` and name the id ${rec.id} in the ticket and in your report.`
+    : ` ${lead} write this decision record (one JSON object) in the ticket and in your report (~/${DECISIONS_SCRIPT} is missing): ${JSON.stringify(rec)}`) +
+  ` Mark the ticket needs-you.${nextNote(next)}`
 
 /** The lessons file of a repo: one local log of CI failures and their fixes, read before each fix try. */
 export const lessonsFile = (repo: string) => `~/.claude/ci-lessons/${repo.replace(/[^\w.-]/g, '-')}.md`
@@ -604,25 +921,28 @@ function fixText(e: Entry, base: string, n: number): string {
 }
 
 /** The last turn when two fix tries in a row left the same checks red: more tries would change nothing. */
-function stuckText(e: Entry, names: string, done: number, now: number): string {
+async function stuckText($: $T, e: Entry, names: string, done: number, now: number): Promise<string> {
   const rec = record(e, 'fix-tries', `${label(e)} has the same failed checks (${names}) after ${done} automatic fix tries. How to go on?`, ['a person fixes it', 'close the PR'], now)
   return (
     `ci-watch: ${label(e)} is red with the same failed checks (${names}) after ${done} automatic fix tries. The tries make no progress. Stop fixing it: make no more fix commits.` +
     ` Add one entry to ${lessonsFile(e.repo)}: what the tries did and why they failed.` +
-    needsYou(e, rec, `waits for a decision: no progress after ${done} fix tries`)
+    (await decide($, rec, `waits for a decision: no progress after ${done} fix tries`))
   )
 }
 
-function stopText(e: Entry, why: string, now: number): string {
+async function stopText($: $T, e: Entry, why: string, now: number): Promise<string> {
   const rec = record(e, 'fix-tries', `${label(e)} is still ${why} after ${MAX_TRIES} automatic fix tries. How to go on?`, ['a person fixes it', 'close the PR'], now)
   return (
     `ci-watch: ${label(e)} is ${why} again after ${MAX_TRIES} automatic fix tries. Stop fixing it: make no more fix commits.` +
-    needsYou(e, rec, `waits for a decision: ${why} after ${MAX_TRIES} fix tries`)
+    (await decide($, rec, `waits for a decision: ${why} after ${MAX_TRIES} fix tries`))
   )
 }
 
-/** The merge turn: every auto-merge condition held, so the model runs the merge-when-green steps now. */
-export function mergeText(e: Pick<Entry, 'repo' | 'number' | 'title'>, method: Method, now: number, loop: boolean): string {
+/**
+ * The merge turn: every auto-merge condition held, so the model runs the merge-when-green steps now. `hasScript`:
+ * the decisions script is there, so the turn names its command for a refused merge.
+ */
+export function mergeText(e: Pick<Entry, 'repo' | 'number' | 'title'>, method: Method, now: number, loop: boolean, hasScript = false): string {
   const head =
     `ci-watch: ${label(e)} is green and clean, and every auto-merge condition holds` +
     ` (your PR, not a draft, all checks passed, mergeStateStatus CLEAN, no requested changes, no production release, ${e.repo} allows --${method}).` +
@@ -633,18 +953,28 @@ export function mergeText(e: Pick<Entry, 'repo' | 'number' | 'title'>, method: M
     ` If a repo rule or a permission rule refuses the merge, the refusal is final: say so, do not retry and do not work around it.`
   if (!loop) return head
   const rec = record(e, 'merge-refused', `a repo rule or a permission rule refused the merge of ${label(e)}. How to go on?`, ['a person merges it', 'leave it open'], now)
-  return head + needsYou(e, rec, 'waits for a decision: merge refused') + ` If the merge passes, write \`next\`: "deploy check: ci-watch watches the deploy".`
+  return (
+    head +
+    ' When ci-watch sees the refusal, it writes the decision record itself and says so.' +
+    ifNeeded(rec, hasScript, 'waits for a decision: merge refused', 'If no ci-watch note says so,') +
+    ` If the merge passes, write \`next\`: "deploy check: ci-watch watches the deploy".`
+  )
 }
 
-/** The turn for a PR with auto-merge asked for on it, when a rule holds the merge back. */
-export function holdText(e: Pick<Entry, 'repo' | 'number' | 'title'>, reasons: readonly string[], now: number, loop: boolean): string {
+/** The turn for a PR with auto-merge asked for on it, when a rule holds the merge back. `needs`: the needs-you part. */
+export function holdText(e: Pick<Entry, 'repo' | 'number' | 'title'>, reasons: readonly string[], needs?: string): string {
   const head =
     `ci-watch: ${label(e)} is green, but ci-watch does not merge it: ${reasons.join('; ')}.` +
     ' Do not merge it and do not work around the rule. Say why in one line.'
-  if (!loop) return head
-  const rec = record(e, 'merge-held', `ci-watch held back the merge of ${label(e)}: ${reasons[0] ?? 'a rule failed'}. How to go on?`, ['a person merges it', 'leave it open'], now)
-  return head + needsYou(e, rec, `waits for a decision: merge held (${reasons[0] ?? ''})`)
+  return needs === undefined ? head : head + needs
 }
+
+/** The decision record of a held merge. */
+const heldRecord = (e: Pick<Entry, 'repo' | 'number' | 'title'>, reasons: readonly string[], now: number) =>
+  record(e, 'merge-held', `ci-watch held back the merge of ${label(e)}: ${reasons[0] ?? 'a rule failed'}. How to go on?`, ['a person merges it', 'leave it open'], now)
+
+/** Finds the verify turn by its text: "ci-watch: verify owner/name#N on staging". */
+export const VERIFY_RE = /ci-watch: verify ([\w.-]+\/[\w.-]+)#(\d+) on staging\b/
 
 function verifyText(e: Entry, run: Run): string {
   const wf = run.workflowName ?? run.name ?? 'deploy'
@@ -667,16 +997,37 @@ function deployFixText(e: Entry, run: Run, n: number): string {
   )
 }
 
-function closeText(e: Entry, how: 'verified' | 'no-deploy', now: number): string {
+/**
+ * The close-and-clean turn. `verified`: the verify turn ended. `no-deploy`: no deploy run, so no verify.
+ * `unverified`: the verify turn did not end in VERIFY_MS. ci-watch writes the decision record of `unverified`
+ * itself; the record of a failed verify only the model can tell, so the turn names its command.
+ */
+async function closeText($: $T, e: Entry, how: 'verified' | 'no-deploy' | 'unverified', now: number): Promise<string> {
   const ticket = ticketOf(e.title)
-  const rec = record(e, 'verify-failed', `the staging verify of ${label(e)} failed. How to go on?`, ['a person checks it', 'revert the PR'], now)
-  const head =
-    how === 'verified'
-      ? `ci-watch: close and clean up after ${label(e)}. The verify turn ended.` +
-        ` 1. If the staging verify passed, close ${ticket ? `the ticket ${ticket}` : 'the ticket of this PR'} (the ticket-closer mod asks first) and clear \`next\` on its row.` +
-        ` If the verify failed, do not close it.${needsYou(e, rec, 'waits for a decision: staging verify failed')}`
-      : `ci-watch: close and clean up after ${label(e)}. No deploy workflow ran for ${(e.sha ?? '').slice(0, 7)} in ${DEPLOY_GRACE_MS / 60_000} minutes, so there is no staging verify.` +
-        ` 1. Close ${ticket ? `the ticket ${ticket}` : 'the ticket of this PR'} as done (the ticket-closer mod asks first) and clear \`next\` on its row.`
+  const theTicket = ticket ? `the ticket ${ticket}` : 'the ticket of this PR'
+  let head: string
+  if (how === 'verified') {
+    const rec = record(e, 'verify-failed', `the staging verify of ${label(e)} failed. How to go on?`, ['a person checks it', 'revert the PR'], now)
+    head =
+      `ci-watch: close and clean up after ${label(e)}. The verify turn ended.` +
+      ` 1. If the staging verify passed, close ${theTicket} (the ticket-closer mod asks first) and clear \`next\` on its row.` +
+      ` If the verify failed, do not close it.${ifNeeded(rec, (await decisionsScript($)) !== undefined, 'waits for a decision: staging verify failed')}`
+  } else if (how === 'unverified') {
+    const rec = record(
+      e,
+      'verify-timeout',
+      `the staging verify of ${label(e)} did not end in ${VERIFY_MS / 60_000} minutes, so it is not verified. How to go on?`,
+      ['a person verifies it', 'close the ticket as done'],
+      now,
+    )
+    head =
+      `ci-watch: close and clean up after ${label(e)}. Not verified: the staging verify did not end in ${VERIFY_MS / 60_000} minutes.` +
+      ` 1. Do not close ${theTicket} as done.${await decide($, rec, 'waits for a decision: not verified on staging')}`
+  } else {
+    head =
+      `ci-watch: close and clean up after ${label(e)}. No deploy workflow ran for ${(e.sha ?? '').slice(0, 7)} in ${DEPLOY_GRACE_MS / 60_000} minutes, so there is no staging verify.` +
+      ` 1. Close ${theTicket} as done (the ticket-closer mod asks first) and clear \`next\` on its row.`
+  }
   return (
     head +
     ` 2. Run the \`cleanup\` skill rules for this lane: remove its worktree and branch only when they are clean and pushed; keep them otherwise and say why.` +
@@ -732,11 +1083,14 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
   const me = await whoAmI($)
   const d = autoMergeDecision({ repo: e.repo, pr, killSwitch, me, methods: await repoMethods($, e.repo) })
   if (d.merge) {
-    if (!(await startTurn($, mergeText(e, d.method, now, loopOn)))) return false
+    const method = d.method
+    const text = async () => mergeText(e, method, now, loopOn, (await decisionsScript($)) !== undefined)
+    if (!(await startTurn($, text, e))) return false
     await save($, { ...e, merging: true, hold: undefined })
-    const text = `${name} is green: ci-watch merges it (--${d.method})`
-    $.ui.toast(text)
-    void $.ui.notify(text, { title: 'ci-watch' }).catch(() => undefined)
+    await emit($, 'merge-turn-started', e, { method })
+    const note = `${name} is green: ci-watch merges it (--${method})`
+    $.ui.toast(note)
+    void $.ui.notify(note, { title: 'ci-watch' }).catch(() => undefined)
     return true
   }
   const why = d.reasons.join('; ')
@@ -746,10 +1100,16 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
     return false
   }
   await save($, { ...e, hold: why })
+  await emit($, 'hold', e, { reasons: d.reasons })
   const text = `${name} is green; ci-watch does not merge it: ${why}`
   $.ui.toast(text.slice(0, 200))
   void $.ui.notify(text, { title: 'ci-watch' }).catch(() => undefined)
-  if (e.autoMerge === true) return startTurn($, holdText(e, d.reasons, now, loopOn))
+  if (e.autoMerge === true) {
+    const reasons = d.reasons
+    const body = async () =>
+      holdText(e, reasons, loopOn ? await decide($, heldRecord(e, reasons, now), `waits for a decision: merge held (${reasons[0] ?? ''})`) : undefined)
+    return startTurn($, body, e)
+  }
   return true
 }
 
@@ -766,10 +1126,39 @@ async function fixTurn($: $T, e: Entry, base: string, why: string, names?: strin
   // The same checks red at two fix turns in a row after the first: the tries make no progress.
   const same = names !== undefined && names !== '' && names === e.failedNames ? (e.same ?? 0) + 1 : 0
   const isStuck = same >= 2 && n <= MAX_TRIES
-  const text = isStuck ? stuckText(e, names ?? '', n - 1, now) : n <= MAX_TRIES ? fixText(e, base, n) : stopText(e, why, now)
-  if (!(await startTurn($, text))) return false
+  const text = isStuck
+    ? () => stuckText($, e, names ?? '', n - 1, now)
+    : n <= MAX_TRIES
+      ? fixText(e, base, n)
+      : () => stopText($, e, why, now)
+  if (!(await startTurn($, text, e))) return false
   await save($, { ...e, tries: isStuck ? n - 1 : Math.min(n, MAX_TRIES), gaveUp: n > MAX_TRIES || isStuck, failedNames: names, same })
+  if (isStuck || n > MAX_TRIES) await emit($, 'hold', e, { reasons: [isStuck ? `no progress after ${n - 1} fix tries` : `${why} after ${MAX_TRIES} fix tries`], stop: true })
+  else await emit($, 'fix-try-started', e, { try: n, of: MAX_TRIES, why, checks: names ?? null })
   return true
+}
+
+/**
+ * Known flaky checks: when every red check of the PR matches the option flakyChecks and they were not run again on
+ * this head commit yet, run their workflow runs again (`gh run rerun <id> --failed`). No turn, no fix try.
+ * 'rerun': done. 'held': the kill switch is on (the event waits). 'no': not flaky, or the rerun failed.
+ */
+async function flakyStep($: $T, e: Entry, failed: Failed[], sha: string | undefined): Promise<'rerun' | 'held' | 'no'> {
+  if (!sha || flaky.length === 0 || failed.length === 0 || e.flakyRerunSha === sha) return 'no'
+  if (!failed.every(f => f.runId && isFlaky(flaky, e.repo, f.name))) return 'no'
+  if (await isOff($)) return 'held'
+  for (const id of [...new Set(failed.map(f => f.runId as string))]) {
+    const r = await gh($, ['run', 'rerun', id, '--failed', '-R', e.repo])
+    if (r.exitCode !== 0) {
+      lastError = `${label(e)}: gh run rerun ${id} failed: ${r.stderr.trim().slice(0, 200)}`
+      return 'no'
+    }
+  }
+  await save($, { ...e, flakyRerunSha: sha })
+  const names = failed.map(f => f.name).join(', ')
+  await emit($, 'flaky-rerun', e, { sha, checks: failed.map(f => f.name), runs: [...new Set(failed.map(f => f.runId))] })
+  $.ui.toast(`${label(e)}: known flaky checks red (${names}); ci-watch runs them again`.slice(0, 200))
+  return 'rerun'
 }
 
 /** Polls the deploy run of a merged PR. Returns false on a rate-limit error. */
@@ -787,24 +1176,41 @@ async function pollDeploy($: $T, e: Entry): Promise<boolean> {
   if (state === 'pending') return true
   if (state === 'none') {
     if (now - (e.mergedAt ?? now) < DEPLOY_GRACE_MS) return true
-    if (await startTurn($, closeText(e, 'no-deploy', now))) await $.store.delete(k)
+    if (await startTurn($, () => closeText($, e, 'no-deploy', now), e)) {
+      await $.store.delete(k)
+      await emit($, 'closed', e, { how: 'no-deploy' })
+    }
     return true
   }
   if (!run) return true
   if (state === 'success') {
-    if (await startTurn($, verifyText(e, run))) await save($, { ...e, checkedAt: now, phase: 'verify' })
+    // The phase goes first: turn.start reads it to record the verify turn, and that turn can start (and end)
+    // before $.prompt.submit answers. A turn that did not start puts the phase back.
+    await save($, { ...e, checkedAt: now, phase: 'verify', verifyAskedAt: now, verifyTurn: undefined })
+    if (await startTurn($, verifyText(e, run), e)) {
+      await emit($, 'verify-asked', e, { run: run.databaseId ?? null, sha: e.sha ?? null })
+    } else {
+      const cur = (await $.store.get(k)) as Entry | undefined
+      if (cur?.phase === 'verify' && cur.verifyTurn === undefined) await save($, { ...cur, phase: 'deploy', verifyAskedAt: undefined })
+    }
     return true
   }
   const n = (e.tries ?? 0) + 1
   if (n <= MAX_TRIES) {
-    if (await startTurn($, deployFixText(e, run, n))) await save($, { ...e, checkedAt: now, phase: 'handed', tries: n })
+    if (await startTurn($, deployFixText(e, run, n), e)) {
+      await save($, { ...e, checkedAt: now, phase: 'handed', tries: n })
+      await emit($, 'fix-try-started', e, { try: n, of: MAX_TRIES, why: 'deploy failed', run: run.databaseId ?? null })
+    }
     return true
   }
   const rec = record(e, 'deploy-failed', `the deploy of ${label(e)} still fails after ${MAX_TRIES} fix tries. How to go on?`, ['a person fixes it', 'revert the PR'], now)
-  const text =
+  const text = async () =>
     `ci-watch: the deploy of ${label(e)} failed again after ${MAX_TRIES} automatic fix tries${run.url ? ` (${run.url})` : ''}. Stop fixing it.` +
-    needsYou(e, rec, `waits for a decision: deploy failed after ${MAX_TRIES} fix tries`)
-  if (await startTurn($, text)) await $.store.delete(k)
+    (await decide($, rec, `waits for a decision: deploy failed after ${MAX_TRIES} fix tries`))
+  if (await startTurn($, text, e)) {
+    await $.store.delete(k)
+    await emit($, 'hold', e, { reasons: [`deploy failed after ${MAX_TRIES} fix tries`], stop: true })
+  }
   return true
 }
 
@@ -812,10 +1218,26 @@ async function pollDeploy($: $T, e: Entry): Promise<boolean> {
 async function pollOne($: $T, e: Entry): Promise<boolean> {
   if (e.phase === 'deploy') return pollDeploy($, e)
   if (e.phase === 'close') {
-    if (await startTurn($, closeText(e, 'verified', await $.clock.now()))) await $.store.delete(keyOf(e.sessionId, e))
+    const now = await $.clock.now()
+    if (await startTurn($, () => closeText($, e, 'verified', now), e)) {
+      await $.store.delete(keyOf(e.sessionId, e))
+      await emit($, 'closed', e, { how: 'verified' })
+    }
     return true
   }
-  if (e.phase === 'verify' || e.phase === 'handed') return true
+  if (e.phase === 'verify') {
+    // The verify turn has VERIFY_MS to end, with or without a recorded turn id. Then the close turn starts, not verified.
+    const now = await $.clock.now()
+    const asked = e.verifyAskedAt ?? e.checkedAt ?? e.addedAt
+    if (now - asked < VERIFY_MS) return true
+    if (await startTurn($, () => closeText($, e, 'unverified', now), e)) {
+      await $.store.delete(keyOf(e.sessionId, e))
+      await emit($, 'verify-timed-out', e, { askedAt: new Date(asked).toISOString(), turn: e.verifyTurn ?? null })
+      await emit($, 'closed', e, { how: 'unverified' })
+    }
+    return true
+  }
+  if (e.phase === 'handed') return true
   const r = await gh($, ['pr', 'view', String(e.number), '-R', e.repo, '--json', PR_FIELDS])
   if (r.exitCode !== 0) {
     if (isRateLimited(r.stderr)) return false
@@ -825,9 +1247,10 @@ async function pollOne($: $T, e: Entry): Promise<boolean> {
   const pr = JSON.parse(r.stdout) as PrView
   const { verdict, failed } = verdictOf(pr)
   // For an auto-merge candidate a green PR acts again when what the merge rules read changes.
+  // A red check counts by its URL: a run again of the same run id has new job URLs, so its new red is a change.
   const signature =
     verdict === 'red'
-      ? `red:${failed.map(f => `${f.name}@${f.runId ?? ''}`).sort().join(',')}`
+      ? `red:${failed.map(f => `${f.name}@${f.url ?? f.runId ?? ''}`).sort().join(',')}`
       : verdict === 'green' && isCandidate(e)
         ? `green:${pr.mergeStateStatus ?? ''}:${pr.reviewDecision ?? ''}:${pr.isDraft === true ? 'draft' : ''}`
         : verdict
@@ -847,11 +1270,13 @@ async function pollOne($: $T, e: Entry): Promise<boolean> {
 
   if (verdict === 'merged' && loopOn && pr.mergeCommit?.oid) {
     await save($, { ...next, phase: 'deploy', sha: pr.mergeCommit.oid, mergedAt: now })
+    await emit($, 'merged', next, { sha: pr.mergeCommit.oid })
     $.ui.toast(`${name} is merged; ci-watch watches its deploy`)
     return true
   }
   if (verdict === 'merged' || verdict === 'closed') {
     await $.store.delete(keyOf(e.sessionId, e))
+    if (verdict === 'merged') await emit($, 'merged', next, { sha: pr.mergeCommit?.oid ?? null })
     $.ui.toast(`${name} is ${verdict}; ci-watch stopped watching it`)
     return true
   }
@@ -860,7 +1285,11 @@ async function pollOne($: $T, e: Entry): Promise<boolean> {
 
   // A turn the gate held (kill switch, daily cap) keeps the old signature, so the next poll acts on the event.
   const held = () => save($, { ...next, signature: e.signature })
-  if ((verdict === 'red' || verdict === 'conflict') && !fixTurns) {
+  const flakyDone = verdict === 'red' ? await flakyStep($, next, failed, pr.headRefOid) : 'no'
+  if (flakyDone === 'held') await held()
+  else if (flakyDone === 'rerun') {
+    // Done: no turn and no fix try. The next red of these checks on this commit goes the normal way.
+  } else if ((verdict === 'red' || verdict === 'conflict') && !fixTurns) {
     const text = verdict === 'red' ? `${name} is red: ${failed.map(f => f.name).join(', ')}` : `${name} has merge conflicts`
     $.ui.toast(text)
     void $.ui.notify(text, { title: 'ci-watch' }).catch(() => undefined)
@@ -870,7 +1299,12 @@ async function pollOne($: $T, e: Entry): Promise<boolean> {
       verdict === 'red'
         ? failedText(e, failed)
         : `ci-watch: ${name} has merge conflicts with ${base}. Fetch origin, rebase onto (or merge) origin/${base}, resolve the conflicts, run the tests, and push.`
-    const isStarted = loopOn ? await fixTurn($, next, text, verdict === 'red' ? 'red' : 'in conflict', verdict === 'red' ? failed.map(f => f.name).sort().join(', ') : undefined) : await startTurn($, text)
+    let isStarted: boolean
+    if (loopOn) isStarted = await fixTurn($, next, text, verdict === 'red' ? 'red' : 'in conflict', verdict === 'red' ? failed.map(f => f.name).sort().join(', ') : undefined)
+    else {
+      isStarted = await startTurn($, text, next)
+      if (isStarted) await emit($, 'fix-try-started', next, { try: null, why: verdict })
+    }
     if (!isStarted) await held()
   } else if (verdict === 'green') {
     if (!(await greenStep($, next, pr, now))) {
@@ -885,8 +1319,13 @@ async function tick($: $T) {
   if (isTicking) return
   isTicking = true
   try {
+    try {
+      await adopt($)
+    } catch (err) {
+      lastError = `adopt: ${String(err)}`
+    }
     let isLimited = false
-    for (const e of await entries($)) {
+    for (const e of await renew($, await entries($), await $.clock.now())) {
       if (!(await pollOne($, e))) {
         isLimited = true
         break
@@ -928,16 +1367,21 @@ async function runCommand($: $T, args: string): Promise<string> {
         ...(e.autoMerge === false ? ['auto-merge off'] : []),
         ...(e.merging ? ['merging'] : []),
         ...(e.hold && !e.merging ? [`merge held: ${e.hold}`] : []),
+        ...(e.flakyRerunSha ? [`flaky checks run again on ${e.flakyRerunSha.slice(0, 7)}`] : []),
+        ...(e.adoptedFrom ? ['adopted from an ended session'] : []),
       ]
       return `- ${label(e)} ${stage}${notes.length ? ` (${notes.join(', ')})` : ''}${e.title ? ` — ${e.title}` : ''}`
     })
     const old = await $.store.get(DECISIONS_KEY)
     const decisions = Array.isArray(old) ? (old as DecisionRecord[]).filter(d => d.id === `ci-watch-cap-${day.day}`) : []
+    const flakyLine = flaky.length ? [`known flaky checks (option flakyChecks): ${flaky.map(r => `${r.repo}: ${r.patterns.join(', ')}`).join('; ')}.`] : []
     return [
       head,
       loopLine,
       mergeLine,
+      ...flakyLine,
       ...rows,
+      ...(day.record === 'script' ? [`decision: ci-watch-cap-${day.day} (in ~/${DECISIONS_SCRIPT} list)`] : []),
       ...decisions.map(d => `decision: ${JSON.stringify(d)}`),
       ...(lastError ? [`last error: ${lastError}`] : []),
     ].join('\n')
@@ -998,6 +1442,7 @@ export const register: Register = (on, options) => {
   loopOn = options.loop !== 'off'
   autoMergeOn = options.autoMerge !== false && options.autoMerge !== 'false'
   autoMergeSkip = String(options.autoMergeSkip ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean)
+  flaky = parseFlaky(String(options.flakyChecks ?? ''))
 
   on('session.start', async ($, e, next) => {
     try {
@@ -1036,6 +1481,11 @@ export const register: Register = (on, options) => {
       })
       await prune($)
       await ensureStarted($)
+      try {
+        await adopt($)
+      } catch (err) {
+        lastError = `adopt: ${String(err)}`
+      }
       await showStatus($)
     } catch (err) {
       lastError = String(err)
@@ -1084,10 +1534,11 @@ export const register: Register = (on, options) => {
     }
   }).catch(($, e, next) => next(e))
 
-  // The verify turn: its start names the PR, its end starts the close-and-clean turn.
+  // The verify turn: its start names the PR, its end starts the close-and-clean turn. The text can come with
+  // context that another mod put before it, so the match is not tied to the start of the text.
   on('turn.start', async ($, e, next) => {
     try {
-      const m = loopOn && e.agentId === undefined ? /^ci-watch: verify ([\w.-]+\/[\w.-]+)#(\d+) on staging\./.exec(e.text) : null
+      const m = loopOn && e.agentId === undefined ? VERIFY_RE.exec(String(e.text ?? '')) : null
       if (m?.[1] && m[2]) {
         const old = await entryOf($, { repo: m[1], number: Number(m[2]) })
         if (old?.phase === 'verify' && old.verifyTurn === undefined) await save($, { ...old, verifyTurn: e.turnId })
@@ -1167,9 +1618,10 @@ export const register: Register = (on, options) => {
       if (old) {
         await save($, { ...old, mergeRefused: true })
         const rec = record(old, 'merge-refused', `a repo rule or a permission rule refused the merge of ${label(old)}. How to go on?`, ['a person merges it', 'leave it open'], await $.clock.now())
+        await emit($, 'hold', old, { reasons: [`merge refused${ran.deny ? `: ${ran.deny.slice(0, 200)}` : ''}`], refused: true })
         const note =
           `ci-watch: the merge of ${label(old)} was refused${ran.deny ? ` (${ran.deny})` : ''}. The refusal is final: do not retry and do not work around it.` +
-          needsYou(old, rec, 'waits for a decision: merge refused')
+          (await decide($, rec, 'waits for a decision: merge refused'))
         // A denied call carries no context: the note goes with the reason.
         if (ran.deny !== undefined) return { deny: `${ran.deny}\n${note}` }
         return { ...ran, context: [...(ran.context ?? []), note] }
