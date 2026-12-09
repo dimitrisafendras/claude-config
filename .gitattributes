@@ -1,0 +1,3 @@
+# All text files use LF in the repository and in each checkout, on every OS.
+# With core.autocrlf=true and no rule, a Windows checkout gets CRLF and the shell tests fail.
+* text=auto eol=lf
