@@ -20,11 +20,17 @@ Hard rules:
 - A denied tool call is not a failure: write it in the report with the command, and go on or stop on doubt.
 
 Steps:
-1. Run `bash ~/.claude/autonomy.sh check`. If it fails, stop and say nothing.
+1. Run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 2. Run the `pr-sweep` skill over all projects: list and classify the PRs (red CI, conflict, changes requested, behind base, ready).
 3. Fix them in its priority order, one worktree per PR branch, with at most 3 tries per PR. Push each fix. Wait for CI with `mcp__ci-watch__watch` when it exists, never with a sleep loop.
 4. Run `bash ~/.claude/autonomy.sh check` before each push and each merge. If it fails, push and merge nothing more, write the report, and end.
 5. For each PR that is green or will be after your fix: call `mcp__ci-watch__watch` with the PR and `auto_merge: true`, and let the merge turn act. Do not poll and do not merge by hand.
-6. For each PR that needs the user (3 tries used, design choice, review question, merge refused, a manual step): add one decision record to `~/.claude/autonomy/decisions.json` (make the file `[]` if it does not exist; keep the other records; do not add a second record for the same PR). Fill `ticket` from the PR title or branch, else null. Use `"reversible": false` for a merge to a default branch, a release, a message, money, secrets, sign-ins and data deletes; `true` only for a choice that a later run can undo (for example "wait one more day"). Give a deadline of 24 hours or more.
+6. For each PR that needs the user (3 tries used, design choice, review question, merge refused, a manual step): add one decision record with `bash ~/.claude/decisions.sh add --id sweep-<owner>-<repo>-<number> --ticket <id> --question "<question>" --option "<a>" --option "<b>" --default "<one of them>" --deadline +24h --repo <owner/name> --pr <number> --src sweep`. Never write `decisions.json` by hand. A second `add` with the same id replaces the record, so a PR never has two. Fill `--ticket` from the PR title or branch, else leave it out. Add `--irreversible` for a merge to a default branch, a release, a message, money, secrets, sign-ins and data deletes; leave it out only for a choice that a later run can undo (for example "wait one more day"). Give a deadline of 24 hours or more.
 7. Write the report to `~/.claude/routines/reports/sweep-<YYYY-MM-DD>.md`: one line per PR (state before, what you did, tries used, state after), the merges, the new decision records, and what you skipped.
 8. Run `bash ~/.claude/autonomy.sh stamp sweep`.
+
+If a script is not found (a script of `~/.claude` that the steps call, exit 127 or "No such file"):
+- The install is old. This is not the kill switch, so do not stop silently.
+- Write a short report to `~/.claude/routines/reports/sweep-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
+- When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src sweep`. If that script is missing too, say so in the report.
+- Send no message: only `daily-digest` sends one. Then end.

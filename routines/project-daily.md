@@ -5,7 +5,7 @@ schedule: "45 7 * * 1-5"   # a default; each project's scheduled task sets its o
 skills: [start-work]
 ---
 
-First run `bash ~/.claude/autonomy.sh check`. If it fails, stop and say nothing.
+First run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 
 This is a template. One scheduled task per project uses it. The scheduled task gives you the project folder (called PROJECT below). If it gives none, or the folder is not a line of `bash ~/.claude/list-projects.sh`, stop and write one line that says why.
 
@@ -28,3 +28,9 @@ Steps:
 4. Write a short report to `~/.claude/routines/reports/daily-PROJECT-<YYYY-MM-DD>.md`: the housekeeping result, the inbox counts, the monitor link, and every skipped source.
 5. On any doubt, stop and end after writing what you have.
 6. Run `bash ~/.claude/autonomy.sh stamp project-daily`.
+
+If a script is not found (a script of `~/.claude` that the steps call, exit 127 or "No such file"):
+- The install is old. This is not the kill switch, so do not stop silently.
+- Write a short report to `~/.claude/routines/reports/project-daily-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
+- When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src project-daily`. If that script is missing too, say so in the report.
+- Send no message: only `daily-digest` sends one. Then end.

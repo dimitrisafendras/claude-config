@@ -15,8 +15,14 @@ Hard rules:
 - A denied tool call is not a failure: write it in the report with the command, and go on or stop on doubt.
 
 Steps:
-1. Run `bash ~/.claude/autonomy.sh check`. If it fails, stop and say nothing.
+1. Run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 2. Run the `cleanup` skill: dry run in each project that `bash ~/.claude/list-projects.sh` lists and that has worktrees, read the list, then apply. Then its session steps (archive, `clean_up_worktrees` with `older_than_days: 30`).
 3. Write the report to `~/.claude/routines/reports/nightly-cleanup-<YYYY-MM-DD>.md` (create the folder if needed): counts of worktrees removed, branches deleted, sessions archived; each KEEP with its reason; every skipped step and why.
 4. On any error or surprise (a tool fails, a count looks too large, a rule is unclear), stop, write what you have to the report, and end.
 5. Run `bash ~/.claude/autonomy.sh stamp nightly-cleanup`.
+
+If a script is not found (a script of `~/.claude` that the steps call, exit 127 or "No such file"):
+- The install is old. This is not the kill switch, so do not stop silently.
+- Write a short report to `~/.claude/routines/reports/nightly-cleanup-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
+- When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src nightly-cleanup`. If that script is missing too, say so in the report.
+- Send no message: only `daily-digest` sends one. Then end.

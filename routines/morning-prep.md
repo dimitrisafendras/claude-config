@@ -13,13 +13,13 @@ Hard rules:
 - Start only tickets that are ready: assigned to the user, not marked `needs-you`, not `blocked`, not `in review`, not waiting for a person (a question, a review or an answer from somebody), and with no open decision record. Never start a ticket marked needs-you or blocked, also when its source says it is urgent.
 - Start no more sessions than the memory room allows: run `bash ~/.claude/mem-budget.sh` before each start, and stop starting at its first "wait" (exit 1). Queue the rest.
 - Do not merge, push to a default branch, delete, or close anything in this session. The started sessions follow the `paralel` rules: merges on green by the one rule of `merge-when-green`, at most 3 automatic fix tries per PR, then needs-you with a decision record.
-- A production release (a release tag), a message to other people, money, secrets, sign-ins and destructive data actions are never done by a loop. Each one becomes a decision record (`routines/README.md` has the format) and a `needsYou` line.
+- A production release (a release tag), a message to other people, money, secrets, sign-ins and destructive data actions are never done by a loop. Each one becomes a decision record (`bash ~/.claude/decisions.sh add`, never by hand; `routines/README.md` has the rules) and a `needsYou` line.
 - Do not fix setup drift: run `install.sh` and `sync.sh` only with `--check`. The `cleanup` step follows the `cleanup` skill rules and nothing more.
 - Do not ask questions. If a source fails (an extra source or `gh`), skip it, say so, and continue.
 - A denied tool call is not a failure: write it in the report with the command, and go on or stop on doubt.
 
 Steps:
-1. Run `bash ~/.claude/autonomy.sh check`. If it fails, stop and say nothing.
+1. Run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 2. Stage 1: `bash ~/.claude/skills/start-work/morning.sh`. It covers all projects: every git repo in `~/Projects`, found at run time. A new clone is included with no change. Then cleanup in the background, the drift checks, the connection checks.
 3. Stage 2: collect PRs and every extra source as `start-work` describes.
 4. Write the day document to the Work Monitor with `phase: "inbox"`, a `headline` that says "prepared", and `needsYou` for items that need the user. Give a ticket row a `next` line (90 characters or less) that says its next step.
@@ -28,3 +28,9 @@ Steps:
 7. Write a short report to `~/.claude/routines/reports/morning-prep-<YYYY-MM-DD>.md`: the housekeeping result per project (one line each), the inbox counts, the rows started, queued and held (with the reason), the monitor link, and every skipped source.
 8. On any doubt about a row, do not start it: put it in `needsYou` and go on with the next row.
 9. Run `bash ~/.claude/autonomy.sh stamp morning-prep`.
+
+If a script is not found (a script of `~/.claude` that the steps call, exit 127 or "No such file"):
+- The install is old. This is not the kill switch, so do not stop silently.
+- Write a short report to `~/.claude/routines/reports/morning-prep-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
+- When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src morning-prep`. If that script is missing too, say so in the report.
+- Send no message: only `daily-digest` sends one. Then end.
