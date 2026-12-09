@@ -12,7 +12,7 @@ The loops run flows with no person in them. This skill shows them, stops them an
 
 ## Commands
 
-- **`/autonomy status`**: run `bash ~/.claude/autonomy.sh status`. Show each loop with its last run and next run, and the kill switch. Add one line: what needs the person (open decision records).
+- **`/autonomy status`**: run `bash ~/.claude/loop-status.sh`: one read-only screen with the kill switch, the install, open decisions, claims, lanes, the events of the last 24 hours and the last run of each routine. Then run `bash ~/.claude/autonomy.sh status` for the next run of each loop. Add one line: what needs the person (open decision records).
 - **`/autonomy off [reason]`**: run `bash ~/.claude/autonomy.sh off "<reason>"`. This creates `~/.claude/autonomy.off`. Every loop stops at its next check. Say so in one line.
 - **`/autonomy on`**: run `bash ~/.claude/autonomy.sh on`. This removes the file. Then run `status`.
 - **`/autonomy run <loop>`**: the manual trigger. See below.
