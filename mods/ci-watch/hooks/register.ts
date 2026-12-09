@@ -655,8 +655,11 @@ type Written = { rec: DecisionRecord; isWritten: boolean }
 
 const isoSec = (iso: string) => iso.replace(/\.\d{3}Z$/, 'Z')
 
-/** The argv of `decisions.sh add` for a record, after the script path. */
-function addArgs(d: DecisionRecord): string[] {
+/**
+ * The argv of `decisions.sh add` for a record, after the script path. `at`: the PR of the record. The script
+ * writes it and `--src ci-watch` to the event, not into the record.
+ */
+function addArgs(d: DecisionRecord, at?: Ref): string[] {
   return [
     'add',
     '--id', d.id,
@@ -667,16 +670,18 @@ function addArgs(d: DecisionRecord): string[] {
     '--default', d.default,
     '--deadline', isoSec(d.deadline),
     ...(d.reversible ? [] : ['--irreversible']),
+    ...(at ? ['--repo', at.repo, '--pr', String(at.number)] : []),
+    '--src', 'ci-watch',
   ]
 }
 
 /** Writes a decision record with `bash ~/.claude/decisions.sh add`. isWritten false: the script is missing or failed. */
-async function writeRecord($: $T, rec: DecisionRecord): Promise<Written> {
+async function writeRecord($: $T, rec: DecisionRecord, at?: Ref): Promise<Written> {
   try {
     const script = await decisionsScript($)
     const home = (await homeDir($))?.replace(/\/+$/, '')
     if (!script || !home) return { rec, isWritten: false }
-    const r = await $.process.run([await bashOf($, home), script, ...addArgs(rec)], { timeoutMs: 15_000 })
+    const r = await $.process.run([await bashOf($, home), script, ...addArgs(rec, at)], { timeoutMs: 15_000 })
     if (r.exitCode === 0) return { rec, isWritten: true }
     lastError = `decisions.sh add ${rec.id} failed: ${r.stderr.trim().slice(0, 200)}`
   } catch (err) {
@@ -688,7 +693,7 @@ async function writeRecord($: $T, rec: DecisionRecord): Promise<Written> {
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 
 /** The command line that writes a record, for a turn where only the model can tell if the record is needed. */
-const addCommand = (d: DecisionRecord) => `bash ~/${DECISIONS_SCRIPT} ${addArgs(d).map(a => (a.startsWith('--') || a === 'add' ? a : shq(a))).join(' ')}`
+const addCommand = (d: DecisionRecord, at?: Ref) => `bash ~/${DECISIONS_SCRIPT} ${addArgs(d, at).map(a => (a.startsWith('--') || a === 'add' ? a : shq(a))).join(' ')}`
 
 async function prune($: $T) {
   const now = await $.clock.now()
@@ -816,7 +821,7 @@ async function takeTurn($: $T, e?: Ref): Promise<boolean> {
       deadline: nextMidnight(now),
       reversible: true,
     }
-    const w = await writeRecord($, rec)
+    const w = await writeRecord($, rec, e)
     if (!w.isWritten) await recordDecision($, rec)
     await $.store.set(DAY_KEY, { ...cur, capped: true, record: w.isWritten ? 'script' : 'store' })
     await emit($, 'cap-reached', e, { cap: DAY_CAP, day: cur.day, record: rec.id })
@@ -887,15 +892,15 @@ const needsYou = (w: Written, next: string) =>
   ` Mark the ticket needs-you.${nextNote(next)}`
 
 /** Writes the record, then gives the needs-you part of the turn. */
-const decide = async ($: $T, rec: DecisionRecord, next: string) => needsYou(await writeRecord($, rec), next)
+const decide = async ($: $T, rec: DecisionRecord, at: Ref, next: string) => needsYou(await writeRecord($, rec, at), next)
 
 /**
  * The needs-you part for a record that only the model can tell is needed (a refused merge, a failed verify): the
  * command that writes it with the script, or the record itself when the script is not there.
  */
-const ifNeeded = (rec: DecisionRecord, hasScript: boolean, next: string, lead = 'Then') =>
+const ifNeeded = (rec: DecisionRecord, at: Ref, hasScript: boolean, next: string, lead = 'Then') =>
   (hasScript
-    ? ` ${lead} write the decision record with \`${addCommand(rec)}\` and name the id ${rec.id} in the ticket and in your report.`
+    ? ` ${lead} write the decision record with \`${addCommand(rec, at)}\` and name the id ${rec.id} in the ticket and in your report.`
     : ` ${lead} write this decision record (one JSON object) in the ticket and in your report (~/${DECISIONS_SCRIPT} is missing): ${JSON.stringify(rec)}`) +
   ` Mark the ticket needs-you.${nextNote(next)}`
 
@@ -926,7 +931,7 @@ async function stuckText($: $T, e: Entry, names: string, done: number, now: numb
   return (
     `ci-watch: ${label(e)} is red with the same failed checks (${names}) after ${done} automatic fix tries. The tries make no progress. Stop fixing it: make no more fix commits.` +
     ` Add one entry to ${lessonsFile(e.repo)}: what the tries did and why they failed.` +
-    (await decide($, rec, `waits for a decision: no progress after ${done} fix tries`))
+    (await decide($, rec, e, `waits for a decision: no progress after ${done} fix tries`))
   )
 }
 
@@ -934,7 +939,7 @@ async function stopText($: $T, e: Entry, why: string, now: number): Promise<stri
   const rec = record(e, 'fix-tries', `${label(e)} is still ${why} after ${MAX_TRIES} automatic fix tries. How to go on?`, ['a person fixes it', 'close the PR'], now)
   return (
     `ci-watch: ${label(e)} is ${why} again after ${MAX_TRIES} automatic fix tries. Stop fixing it: make no more fix commits.` +
-    (await decide($, rec, `waits for a decision: ${why} after ${MAX_TRIES} fix tries`))
+    (await decide($, rec, e, `waits for a decision: ${why} after ${MAX_TRIES} fix tries`))
   )
 }
 
@@ -956,7 +961,7 @@ export function mergeText(e: Pick<Entry, 'repo' | 'number' | 'title'>, method: M
   return (
     head +
     ' When ci-watch sees the refusal, it writes the decision record itself and says so.' +
-    ifNeeded(rec, hasScript, 'waits for a decision: merge refused', 'If no ci-watch note says so,') +
+    ifNeeded(rec, e, hasScript, 'waits for a decision: merge refused', 'If no ci-watch note says so,') +
     ` If the merge passes, write \`next\`: "deploy check: ci-watch watches the deploy".`
   )
 }
@@ -1011,7 +1016,7 @@ async function closeText($: $T, e: Entry, how: 'verified' | 'no-deploy' | 'unver
     head =
       `ci-watch: close and clean up after ${label(e)}. The verify turn ended.` +
       ` 1. If the staging verify passed, close ${theTicket} (the ticket-closer mod asks first) and clear \`next\` on its row.` +
-      ` If the verify failed, do not close it.${ifNeeded(rec, (await decisionsScript($)) !== undefined, 'waits for a decision: staging verify failed')}`
+      ` If the verify failed, do not close it.${ifNeeded(rec, e, (await decisionsScript($)) !== undefined, 'waits for a decision: staging verify failed')}`
   } else if (how === 'unverified') {
     const rec = record(
       e,
@@ -1022,7 +1027,7 @@ async function closeText($: $T, e: Entry, how: 'verified' | 'no-deploy' | 'unver
     )
     head =
       `ci-watch: close and clean up after ${label(e)}. Not verified: the staging verify did not end in ${VERIFY_MS / 60_000} minutes.` +
-      ` 1. Do not close ${theTicket} as done.${await decide($, rec, 'waits for a decision: not verified on staging')}`
+      ` 1. Do not close ${theTicket} as done.${await decide($, rec, e, 'waits for a decision: not verified on staging')}`
   } else {
     head =
       `ci-watch: close and clean up after ${label(e)}. No deploy workflow ran for ${(e.sha ?? '').slice(0, 7)} in ${DEPLOY_GRACE_MS / 60_000} minutes, so there is no staging verify.` +
@@ -1107,7 +1112,7 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
   if (e.autoMerge === true) {
     const reasons = d.reasons
     const body = async () =>
-      holdText(e, reasons, loopOn ? await decide($, heldRecord(e, reasons, now), `waits for a decision: merge held (${reasons[0] ?? ''})`) : undefined)
+      holdText(e, reasons, loopOn ? await decide($, heldRecord(e, reasons, now), e, `waits for a decision: merge held (${reasons[0] ?? ''})`) : undefined)
     return startTurn($, body, e)
   }
   return true
@@ -1206,7 +1211,7 @@ async function pollDeploy($: $T, e: Entry): Promise<boolean> {
   const rec = record(e, 'deploy-failed', `the deploy of ${label(e)} still fails after ${MAX_TRIES} fix tries. How to go on?`, ['a person fixes it', 'revert the PR'], now)
   const text = async () =>
     `ci-watch: the deploy of ${label(e)} failed again after ${MAX_TRIES} automatic fix tries${run.url ? ` (${run.url})` : ''}. Stop fixing it.` +
-    (await decide($, rec, `waits for a decision: deploy failed after ${MAX_TRIES} fix tries`))
+    (await decide($, rec, e, `waits for a decision: deploy failed after ${MAX_TRIES} fix tries`))
   if (await startTurn($, text, e)) {
     await $.store.delete(k)
     await emit($, 'hold', e, { reasons: [`deploy failed after ${MAX_TRIES} fix tries`], stop: true })
@@ -1621,7 +1626,7 @@ export const register: Register = (on, options) => {
         await emit($, 'hold', old, { reasons: [`merge refused${ran.deny ? `: ${ran.deny.slice(0, 200)}` : ''}`], refused: true })
         const note =
           `ci-watch: the merge of ${label(old)} was refused${ran.deny ? ` (${ran.deny})` : ''}. The refusal is final: do not retry and do not work around it.` +
-          (await decide($, rec, 'waits for a decision: merge refused'))
+          (await decide($, rec, old, 'waits for a decision: merge refused'))
         // A denied call carries no context: the note goes with the reason.
         if (ran.deny !== undefined) return { deny: `${ran.deny}\n${note}` }
         return { ...ran, context: [...(ran.context ?? []), note] }

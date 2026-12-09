@@ -10,6 +10,7 @@ type Repo = {
 }
 
 const ROOT = '/work/app'
+const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
 const RUN = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } }
 
 /** Stands for the host: git answers from `repo`, files from `repo.rules`. */
@@ -19,7 +20,10 @@ function fakeHost(on: On, repo: Repo, calls: string[][] = []) {
   on('session.cwd', () => ({ value: ROOT }))
   on('command.register', () => ({ value: { command: 'repo-guard' } }))
   on('fs.read', (_, e) => {
-    const name = e.path.slice(ROOT.length + 1)
+    // The engine gives native paths: on Windows /work/app/x arrives as E:\work\app\x.
+    const path = norm(e.path)
+    if (!path.startsWith(`${ROOT}/`)) throw new Error('ENOENT')
+    const name = path.slice(ROOT.length + 1)
     const text = repo.rules?.[name]
     if (text === undefined) throw new Error('ENOENT')
     return { value: text }
@@ -27,7 +31,8 @@ function fakeHost(on: On, repo: Repo, calls: string[][] = []) {
   on('process.run', (_, e) => {
     const argv = [...e.argv]
     calls.push(argv)
-    const dir = argv[2] ?? ''
+    // A Windows path (E:\work\app) stands for the same fake repo as /work/app.
+    const dir = norm(argv[2] ?? '')
     const args = argv.slice(3).join(' ')
     const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     const fail = () => ({ value: { exitCode: 128, stdout: '', stderr: 'fatal', isStdoutTruncated: false, isStderrTruncated: false } })
@@ -101,6 +106,14 @@ test('an edit on a branch far behind runs and carries one warning', async ($, on
 
   const second = await $.tool.call(edit)
   expect(second.context).toBeUndefined()
+})
+
+test('an edit with a Windows path is checked too', async ($, on) => {
+  const calls: string[][] = []
+  fakeHost(on, { branch: 'feat/old', behind: 42, isMain: false, isDirty: false }, calls)
+  const ran = await $.tool.call({ tool: 'Edit', file_path: 'E:\\work\\app\\src\\b.ts', old_string: 'a', new_string: 'b' })
+  expect(ran.context?.[0]).toContain('is 42 commits behind origin/main')
+  expect(calls[0]?.[2]).toBe('E:\\work\\app\\src')
 })
 
 test('the main checkout on main with changes warns at the first prompt', async ($, on) => {

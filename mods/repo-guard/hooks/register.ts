@@ -20,8 +20,11 @@ const BEHIND_LIMIT = 20
 const PROTECTED_BRANCHES = ['main', 'master', 'dev', 'develop']
 const RULE_FILES = ['CLAUDE.md', 'AGENTS.md', '.claude/CLAUDE.md']
 
+/** An absolute path: /x on POSIX, C:\x or C:/x on Windows. */
+const isAbsolute = (p: string) => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p)
+
 const dirname = (p: string) => {
-  const i = p.lastIndexOf('/')
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
   return i <= 0 ? '/' : p.slice(0, i)
 }
 
@@ -147,13 +150,13 @@ async function judgeBash($: $, command: string, cwd: string): Promise<string | u
     const cd = /^cd\s+("[^"]+"|'[^']+'|\S+)/.exec(seg)
     if (cd?.[1]) {
       const target = cd[1].replace(/^["']|["']$/g, '')
-      dir = target.startsWith('/') ? target : `${dir}/${target}`
+      dir = isAbsolute(target) ? target : `${dir}/${target}`
       continue
     }
     const m = /^(?:\S+=\S+\s+)*git\s+((?:-C\s+("[^"]+"|'[^']+'|\S+)\s+|-c\s+\S+\s+)*)(\S+)(.*)$/.exec(seg)
     if (!m) continue
     const cDir = m[2]?.replace(/^["']|["']$/g, '')
-    const segDir = cDir === undefined ? dir : cDir.startsWith('/') ? cDir : `${dir}/${cDir}`
+    const segDir = cDir === undefined ? dir : isAbsolute(cDir) ? cDir : `${dir}/${cDir}`
     const sub = m[3] ?? ''
     const rest = m[4] ?? ''
     if ((sub === 'checkout' && /\s-[bB]\s/.test(`${rest} `)) || (sub === 'switch' && /\s-[cC]\s/.test(`${rest} `)) || sub === 'worktree') {
@@ -226,7 +229,7 @@ export const register: Register = on => {
       const path = 'file_path' in e && typeof e.file_path === 'string'
         ? e.file_path
         : 'notebook_path' in e && typeof e.notebook_path === 'string' ? e.notebook_path : undefined
-      if (!mem.isOff && path !== undefined && path.startsWith('/')) {
+      if (!mem.isOff && path !== undefined && isAbsolute(path)) {
         const dir = dirname(path)
         const root = await rootOf($, dir)
         if (root !== null && !checkedThisTurn.has(root)) {

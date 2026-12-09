@@ -20,22 +20,22 @@
     {
       "name": "cheatsheet",
       "source": "./mods/cheatsheet",
-      "description": "Adds /cheat: a list of your skills built from the live skill files, with a link to the skills cheat sheet artifact. Shows a one-line hint at session start."
+      "description": "Adds /cheat (a list of your skills from the live skill files, with the cheat sheet link) and a row of buttons above the prompt that fill or send your main commands."
     },
     {
       "name": "verify-gate",
       "source": "./mods/verify-gate",
-      "description": "A session may not finish while its check command fails. After a turn that edited files it runs the check; a failure starts another turn with the output, at most 3 tries. Inert until a check is set (tool mcp__verify-gate__set, /verify-gate set, or .claude/verify.sh once the person approves it with /verify-gate set file)."
+      "description": "A lane or session may not finish while its check command fails. After a turn that changed files (an edit tool, or a Bash command that writes files), it runs the check, and a failing check starts another turn with the output. At most 3 tries. Inert until a check is set."
     },
     {
       "name": "ci-watch",
       "source": "./mods/ci-watch",
-      "description": "Watches the CI of your pull requests and starts a turn when a PR turns red, conflicts or is green to merge, so no agent sleep-polls CI. The option fix_turns=off keeps the notifications and starts no turn for red CI and conflicts. Other mods and the model add a PR through the tool mcp__ci-watch__watch."
+      "description": "Watches the CI of your pull requests and starts a turn when a PR turns red, conflicts or is green to merge, so no agent sleep-polls CI. With loop=on (the default) it runs the lane loop: at most 3 fix tries per PR, merge on green, a watch of the deploy run of the merge commit, a staging verify turn, then one close-and-cleanup turn (no end of the verify turn in 30 minutes: the close turn starts, not verified, with a decision record); at most 60 automatic turns a day, and no turn while ~/.claude/autonomy.off exists. Each watch has a lease: when its session ends, another session adopts it, with its fix-try count and phase. Known flaky checks (option flakyChecks) are run again one time for each commit, with no turn. Decision records go through ~/.claude/decisions.sh, and each step adds one line to ~/.claude/autonomy/events.jsonl. fix_turns=off keeps the notifications and starts no turn for red CI and conflicts. With autoMerge=true (the default) it merges your own PRs by itself at green: only when the kill switch is off, the PR is yours and not a draft, CI is green and mergeStateStatus is CLEAN, no changes are requested, it is no production release and the repo allows a merge method (one rule for every repo, no rule file); else a toast and the status line say why it holds. Other mods and the model add a PR through the tool mcp__ci-watch__watch."
     },
     {
       "name": "connect-doctor",
       "source": "./mods/connect-doctor",
-      "description": "Checks MCP servers and gh auth at session start, connects held servers once, and says only what needs a sign-in. /doctor runs the check now."
+      "description": "Checks MCP servers and gh auth at session start, connects held servers once, and says only what needs a sign-in. At session start it also compares what the repo provides (scripts, skills, routines, folders) with what is linked in ~/.claude, read only, and names the count and the fix (run install.sh in the main checkout) when an old install lacks something. /mcp-doctor runs the check now."
     },
     {
       "name": "context-keeper",
@@ -50,12 +50,12 @@
     {
       "name": "memory-governor",
       "source": "./mods/memory-governor",
-      "description": "Reads ~/.claude/mem-budget.sh every minute, shows free memory, and refuses new agents and heavy Bash jobs while there is no room."
+      "description": "Reads ~/.claude/mem-budget.sh every minute, shows free memory, and refuses new agents and heavy Bash jobs while there is no room. Keeps the daily cap of 60 automatic turns for all loops together in ~/.claude/autonomy/turns.json and drops an automatic turn past it. The counter makes its folder when it is missing, runs its file commands through bash, and says so once when it cannot be used. At the cap it adds one decision record (decisions.sh) and the events prompt-dropped and cap-reached (events.sh)."
     },
     {
       "name": "ops-board",
       "source": "./mods/ops-board",
-      "description": "One answer to 'status?': a pane, /status and a status line with agents, background tasks and your open PRs with CI verdicts."
+      "description": "One answer to 'status?': a pane, /ops-status and a status line with agents, background tasks, your open PRs with CI verdicts, and lane health. A paralel lane that is silent or dead gets one check turn and one restart turn in its coordinator session, then a decision record (written by decisions.sh, never by the mod itself); no turn while ~/.claude/autonomy.off exists. The tool mcp__ops-board__lane (claim, update, release) runs claims.sh and writes the lane row in the ledger in one call. Lane steps are events in ~/.claude/autonomy/events.jsonl."
     },
     {
       "name": "repo-guard",
@@ -85,12 +85,12 @@
     {
       "name": "flow-view",
       "source": "./mods/flow-view",
-      "description": "A dashboard pane for the work day: the phases and counts of the /start-work plan, the tickets and the sessions as short lists, and a press on a row opens its drawing (ticket breakdown, or steps and run graph of a session). /flow opens it; /flow demo plays a sample day."
+      "description": "A dashboard pane for the work day: the /start-work tickets and your sessions as short lists that open on a press. The Steps tab shows the step of each ticket on its way through the setup, and the parts that do each step"
     },
     {
       "name": "custom-themes",
       "source": "./mods/custom-themes",
-      "description": "The custom themes of this setup on one card: /themes picks Christmas Night (snowy trees with lights, a snow ground that follows the context window) or Pixel Blue (a pixel night sky with Orion, more stars as the context fills). Apply for the project or this session, preview, or no theme."
+      "description": "The custom themes of this setup on one card: /themes picks Christmas Night (snowy trees with lights, a snow ground that follows the context window) Pixel Blue (a pixel night sky with Orion, more stars as the context fills), or Pokémon Pixel (a sunny pixel route with a battle box: the context is the HP bar). Apply for all projects or this session, preview for 20 seconds, or no theme. Two terminal themes for /theme. One theme owner: when another plugin sets the theme at the session start, it says so in a toast and sets none."
     }
   ]
 }

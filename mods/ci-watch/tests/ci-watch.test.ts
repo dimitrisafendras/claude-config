@@ -957,8 +957,10 @@ test('decisions: ci-watch writes the records with decisions.sh and tells the mod
   expect(stuck).toContain('Mark the ticket needs-you.')
   expect(stuck).not.toContain('{"id"')
   const args = w.decisions[0] ?? []
-  expect(args.filter(a => a.startsWith('--'))).toEqual(['--id', '--question', '--option', '--option', '--default', '--deadline'])
+  expect(args.filter(a => a.startsWith('--'))).toEqual(['--id', '--question', '--option', '--option', '--default', '--deadline', '--repo', '--pr', '--src'])
   expect(args.slice(0, 2)).toEqual(['--id', 'ci-watch-o-r-5-fix-tries'])
+  // The PR and the writer go to the event of the script, not into the record.
+  expect(args.slice(-6)).toEqual(['--repo', 'o/r', '--pr', '5', '--src', 'ci-watch'])
   expect(w.events.at(-1)?.event).toBe('hold')
 
   // The merge turn names the command for a refusal that ci-watch does not see; a refusal it sees, it writes itself.
@@ -968,11 +970,13 @@ test('decisions: ci-watch writes the records with decisions.sh and tells the mod
   await check($, w)
   const merge = w.prompts[3] ?? ''
   expect(merge).toContain("If no ci-watch note says so, write the decision record with `bash ~/.claude/decisions.sh add --id 'ci-watch-o-r-5-merge-refused' --ticket 'SN-12'")
+  expect(merge).toContain("--repo 'o/r' --pr '5' --src 'ci-watch'`")
   expect(w.decisions.length).toBe(1)
   w.bash = { deny: 'a deny rule' }
   const ran = await $.tool.call({ tool: 'Bash', command: 'gh pr merge 5 -R o/r --squash' })
   expect(ran.deny).toContain('ci-watch wrote the decision record ci-watch-o-r-5-merge-refused')
   expect(w.decisions.at(-1)?.slice(0, 4)).toEqual(['--id', 'ci-watch-o-r-5-merge-refused', '--ticket', 'SN-12'])
+  expect(w.decisions.at(-1)?.slice(-6)).toEqual(['--repo', 'o/r', '--pr', '5', '--src', 'ci-watch'])
 })
 
 test('decisions: the daily cap writes one record with decisions.sh; the kill switch writes none', async ($, on) => {
@@ -986,6 +990,7 @@ test('decisions: the daily cap writes one record with decisions.sh; the kill swi
   await check($, w)
   expect(w.prompts).toEqual([])
   expect(w.decisions.map(a => a[1])).toEqual([`ci-watch-cap-${dayOf(now)}`])
+  expect(w.decisions[0]?.slice(-2)).toEqual(['--src', 'ci-watch'])
   expect(w.events.filter(x => x.event === 'cap-reached').length).toBe(1)
   expect(await list($)).toContain(`decision: ci-watch-cap-${dayOf(now)} (in ~/.claude/decisions.sh list)`)
 
