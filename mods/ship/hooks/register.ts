@@ -14,7 +14,6 @@ const WATCH_TOOL = 'mcp__ci-watch__watch'
 const SHIP_TOOL = 'mcp__ship__ship'
 const DIFF_CAP = 12_000
 const DEFAULT_NAMES = new Set(['main', 'master', 'dev'])
-const CO_AUTHOR = 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
 const GENERATED = '🤖 Generated with [Claude Code](https://claude.com/claude-code)'
 
 type Change = { code: string; path: string }
@@ -34,6 +33,13 @@ class Stop extends Error {}
 
 // The `auto_merge` option of the mod: on, every PR that ship opens gets auto-merge in ci-watch.
 let autoMergeDefault = false
+// The `co_author` option of the mod: the attribution trailer of each commit. Empty: no trailer.
+let coAuthor = ''
+
+/** The `co_author` option as one trailer line, or '' when it is empty. */
+export function coAuthorLine(value: unknown): string {
+  return typeof value === 'string' ? (value.split('\n')[0] ?? '').trim() : ''
+}
 
 // ---------- pure helpers ----------
 
@@ -218,7 +224,7 @@ async function ship($: $T, opts: ShipOptions): Promise<string> {
         step('✘ The model gave an empty commit message. The files are staged; nothing is committed.')
         throw new Stop()
       }
-      if (isAttributed) message += `\n\n${CO_AUTHOR}`
+      if (isAttributed && coAuthor) message += `\n\n${coAuthor}`
       step(`${isDry ? '•' : '✔'} files to commit:\n${changes.map(c => `  ${c.code.trim() || 'M'} ${c.path}`).join('\n')}`)
       step(`${isDry ? '•' : '✔'} commit message:\n${message.split('\n').map(l => `  | ${l}`).join('\n')}`)
     }
@@ -343,6 +349,7 @@ async function ship($: $T, opts: ShipOptions): Promise<string> {
 
 export const register: Register = (on, options) => {
   autoMergeDefault = options.auto_merge === 'on'
+  coAuthor = coAuthorLine(options.co_author)
 
   on('session.start', async ($, e, next) => {
     try {

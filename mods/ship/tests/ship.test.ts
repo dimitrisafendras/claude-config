@@ -48,7 +48,8 @@ function repo(on: On, over: Partial<Repo> = {}): Repo {
   on('session.cwd', () => ({ value: '/repo' }))
   on('command.register', () => ({ value: { command: 'ship' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__ci-watch__watch' } }))
-  on('fs.exists', (_, e) => ({ value: e.path === '/repo/CLAUDE.md' && r.rules !== '' }))
+  // On Windows the engine turns '/repo/CLAUDE.md' into 'E:\repo\CLAUDE.md' before this hook sees it.
+  on('fs.exists', (_, e) => ({ value: e.path.split('\\').join('/').endsWith('/repo/CLAUDE.md') && r.rules !== '' }))
   on('fs.read', () => ({ value: r.rules }))
   on('model.complete', (_, e) => ({
     value: {
@@ -81,10 +82,12 @@ function repo(on: On, over: Partial<Repo> = {}): Repo {
 }
 
 const START = { cwd: '/repo', surface: 'terminal' as const, isInteractive: true }
+const TRAILER = 'Co-Authored-By: Test Model <noreply@example.com>'
+const WITH_TRAILER = { co_author: TRAILER }
 const RUN = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } }
 const ran = (r: Repo, prefix: string) => r.runs.filter(x => x.argv.join(' ').startsWith(prefix))
 
-test('ship commits with the trailer, opens a PR and hands it to ci-watch', { plugins: [CI_WATCH_STUB] }, async ($, on) => {
+test('ship commits with the trailer of the option, opens a PR and hands it to ci-watch', { plugins: [CI_WATCH_STUB], options: WITH_TRAILER }, async ($, on) => {
   const r = repo(on)
   await $.session.start(START)
   const res = await $.command.run({ command: 'ship', args: 'add b', ...RUN })
@@ -92,7 +95,7 @@ test('ship commits with the trailer, opens a PR and hands it to ci-watch', { plu
   expect(ran(r, 'git add -A').length).toBe(1)
   const commit = ran(r, 'git commit')[0]
   expect(commit?.stdin).toContain('feat: add b')
-  expect(commit?.stdin).toContain('Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>')
+  expect(commit?.stdin).toContain(TRAILER)
   expect(ran(r, 'git push -u origin HEAD').length).toBe(1)
   const create = ran(r, 'gh pr create')[0]
   expect(create?.stdin).toContain('## Test plan')
@@ -100,6 +103,15 @@ test('ship commits with the trailer, opens a PR and hands it to ci-watch', { plu
   expect(res.text).toContain('opened the PR: https://github.com/o/r/pull/8')
   expect(res.text).toContain('ci-watch now watches https://github.com/o/r/pull/8')
   expect(ran(r, 'gh pr merge').length).toBe(0)
+})
+
+test('with the co_author option empty, ship writes no trailer', { plugins: [CI_WATCH_STUB] }, async ($, on) => {
+  const r = repo(on)
+  await $.session.start(START)
+  await $.command.run({ command: 'ship', args: 'add b', ...RUN })
+  const commit = ran(r, 'git commit')[0]
+  expect(commit?.stdin).toContain('feat: add b')
+  expect(commit?.stdin).not.toContain('Co-Authored-By')
 })
 
 test('an existing PR is reported, not created again', { plugins: [CI_WATCH_STUB] }, async ($, on) => {
@@ -110,7 +122,7 @@ test('an existing PR is reported, not created again', { plugins: [CI_WATCH_STUB]
   expect(res.text).toContain('the PR exists: https://github.com/o/r/pull/7')
 })
 
-test('repo rules that forbid attribution drop the trailer and the line', { plugins: [CI_WATCH_STUB] }, async ($, on) => {
+test('repo rules that forbid attribution drop the trailer and the line', { plugins: [CI_WATCH_STUB], options: WITH_TRAILER }, async ($, on) => {
   const r = repo(on, { rules: '# Rules\n- Never add Co-Authored-By trailers or other AI attribution.\n' })
   await $.session.start(START)
   await $.command.run({ command: 'ship', args: '', ...RUN })
@@ -166,7 +178,7 @@ test('the ship tool opens a draft PR with the given title and body', { plugins: 
   expect(ran(r, 'gh pr merge').length).toBe(0)
 })
 
-test('the ship tool drops attribution from a given body when the repo forbids it', { plugins: [CI_WATCH_STUB] }, async ($, on) => {
+test('the ship tool drops attribution from a given body when the repo forbids it', { plugins: [CI_WATCH_STUB], options: WITH_TRAILER }, async ($, on) => {
   const r = repo(on, { rules: '- Never add Co-Authored-By trailers or other AI attribution.\n' })
   await $.session.start(START)
   await $.tool.call({
