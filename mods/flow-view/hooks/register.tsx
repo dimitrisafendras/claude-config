@@ -380,11 +380,28 @@ export function claimTickets(held: Claim[], rows: Ticket[]): Ticket[] {
     }))
 }
 
+// ---------- bash ----------
+// bashOf has one copy in each of ci-watch, flow-view, memory-governor, ops-board and verify-gate, because a mod
+// cannot import from another mod. The copies are the same: change all of them together.
+let bashBin: string | undefined
+
+/** The bash for the scripts. On Windows the first bash on PATH can be WSL, so Git Bash comes first. */
+async function bashOf($: EngineInterface, home: string): Promise<string> {
+  if (bashBin) return bashBin
+  const set = await $.env.get('CLAUDE_CODE_GIT_BASH_PATH')
+  if (set) return (bashBin = set)
+  if (/^[A-Za-z]:\//.test(home.replace(/\\/g, '/'))) {
+    const git = 'C:/Program Files/Git/bin/bash.exe'
+    if (await $.fs.exists(git).catch(() => false)) return (bashBin = git)
+  }
+  return (bashBin = 'bash')
+}
+
 async function readClaims($: EngineInterface): Promise<Claim[]> {
   try {
     const home = ((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').replace(/\\/g, '/').replace(/\/+$/, '')
     if (home === '') return []
-    const ran = await $.process.run(['bash', `${home}/.claude/claims.sh`, 'list'], { timeoutMs: 5000 })
+    const ran = await $.process.run([await bashOf($, home), `${home}/.claude/claims.sh`, 'list'], { timeoutMs: 5000 })
 
     return ran.exitCode === 0 ? parseClaims(ran.stdout) : []
   } catch {

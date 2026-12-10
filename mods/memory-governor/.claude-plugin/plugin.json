@@ -1,6 +1,6 @@
 {
   "name": "memory-governor",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Reads ~/.claude/mem-budget.sh every minute, shows free memory, and refuses new agents and heavy Bash jobs while there is no room. Keeps the daily cap of 60 automatic turns for all loops together in ~/.claude/autonomy/turns.json and drops an automatic turn past it. The counter makes its folder when it is missing, runs its file commands through bash, and says so once when it cannot be used. At the cap it adds one decision record (decisions.sh) and the events prompt-dropped and cap-reached (events.sh).",
   "author": {
     "name": "claude-config"

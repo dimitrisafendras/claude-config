@@ -8,11 +8,22 @@ declare function setTimeout(run: (value?: unknown) => void, ms: number): unknown
 // Nothing sits beneath the plugin: these hooks stand for the engine.
 const CMD = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } }
 
-type World = { prompts: string[]; runs: string[][]; exit: { code: number; out: string }; file: { text?: string } }
+type World = { prompts: string[]; runs: string[][]; exit: { code: number; out: string }; file: { text?: string }; asked: string[] }
 
-function world(on: On): World {
-  const w: World = { prompts: [], runs: [], exit: { code: 0, out: '' }, file: {} }
+// Git Bash of Git for Windows. The test engine can give the path with `\` and a drive letter; this compares without them.
+const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
+const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
+
+function world(on: On, opts: { env?: Record<string, string>; gitBash?: boolean } = {}): World {
+  const w: World = { prompts: [], runs: [], exit: { code: 0, out: '' }, file: {}, asked: [] }
   mock.store(on)
+  mock.env(on, opts.env ?? { HOME: '/home/me' })
+  on('fs.exists', (_, e) => {
+    w.asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    return { value: opts.gitBash === true && isGitBash(e.path) }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
   on('command.register', () => ({ value: { command: 'verify-gate' } }))
@@ -196,4 +207,39 @@ test('the output tail is cut and the fail text forbids loosening the check', () 
   const long = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n')
   expect(tail(long).split('\n').length).toBe(40)
   expect(failText('pnpm test', 1, 'boom', 2)).toMatch(/do not edit, skip or loosen the check/)
+})
+
+// ---------- the bash of the check ----------
+
+/** The argv of the check after one /verify-gate run. */
+async function checkArgv($: { command: { run: (a: never) => Promise<unknown> } }, w: World): Promise<string[] | undefined> {
+  await $.command.run({ ...CMD, command: 'verify-gate', args: 'set pnpm test' } as never)
+  await $.command.run({ ...CMD, command: 'verify-gate', args: 'run' } as never)
+  return w.runs[0]
+}
+
+test('bash: CLAUDE_CODE_GIT_BASH_PATH comes first', async ($, on) => {
+  const w = world(on, { env: { HOME: '/home/me', CLAUDE_CODE_GIT_BASH_PATH: 'D:/Tools/Git/bin/bash.exe' }, gitBash: true })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect(await checkArgv($, w)).toEqual(['D:/Tools/Git/bin/bash.exe', '-lc', 'pnpm test'])
+})
+
+test('bash: a Windows home with Git Bash runs Git Bash, not the bash on PATH (WSL)', async ($, on) => {
+  const w = world(on, { env: { USERPROFILE: 'C:\\Users\\me' }, gitBash: true })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect(await checkArgv($, w)).toEqual(['C:/Program Files/Git/bin/bash.exe', '-lc', 'pnpm test'])
+})
+
+test('bash: a Windows home without Git Bash runs bash', async ($, on) => {
+  const w = world(on, { env: { USERPROFILE: 'C:/Users/me' } })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect(await checkArgv($, w)).toEqual(['bash', '-lc', 'pnpm test'])
+  expect(w.asked).toContain(GIT_BASH_PATH)
+})
+
+test('bash: a POSIX home runs bash and does not look for Git Bash', async ($, on) => {
+  const w = world(on, { gitBash: true })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect(await checkArgv($, w)).toEqual(['bash', '-lc', 'pnpm test'])
+  expect(w.asked).not.toContain(GIT_BASH_PATH)
 })

@@ -580,3 +580,61 @@ test('the Steps tab shows a ticket that a lane holds and the plan does not show'
   expect(await has(/held by lane-a · claim ends in 200 min/)).toBe(true)
   await ui.unmount()
 })
+
+// ---------- the bash of claims.sh ----------
+
+// Git Bash of Git for Windows. The test engine can give the path with `\` and a drive letter; this compares without them.
+const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
+const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
+
+/** Reads the claims once and gives the argv of `claims.sh list` and the paths that fs.exists was asked for. */
+function claimsWorld(on: On, env: Record<string, string>, gitBash: boolean) {
+  const clock = world(on)
+  mock.env(on, env)
+  const runs: string[][] = []
+  const asked: string[] = []
+  on('fs.exists', (_, e) => {
+    asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    return { value: gitBash && isGitBash(e.path) }
+  })
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const list = () => runs.find(a => (a[1] ?? '').endsWith('/.claude/claims.sh') && a[2] === 'list')
+  return { clock, list, asked }
+}
+
+const readSteps = async ($: { session: { start: (a: never) => Promise<unknown> }; command: { run: (a: never) => Promise<unknown> } }, clock: { advance: (ms: number) => Promise<unknown> }) => {
+  await $.session.start({ cwd: '/work/web-app', surface: 'desktop', isInteractive: true } as never)
+  await clock.advance(20_000)
+  await $.command.run({ command: 'flow', args: 'steps', ...RUN } as never)
+}
+
+test('bash: CLAUDE_CODE_GIT_BASH_PATH comes first', async ($, on) => {
+  const w = claimsWorld(on, { HOME: '/home/me', CLAUDE_CODE_GIT_BASH_PATH: 'D:/Tools/Git/bin/bash.exe' }, true)
+  await readSteps($, w.clock)
+  expect(w.list()).toEqual(['D:/Tools/Git/bin/bash.exe', '/home/me/.claude/claims.sh', 'list'])
+})
+
+test('bash: a Windows home with Git Bash runs Git Bash, not the bash on PATH (WSL)', async ($, on) => {
+  const w = claimsWorld(on, { USERPROFILE: 'C:\\Users\\me' }, true)
+  await readSteps($, w.clock)
+  expect(w.list()).toEqual(['C:/Program Files/Git/bin/bash.exe', 'C:/Users/me/.claude/claims.sh', 'list'])
+})
+
+test('bash: a Windows home without Git Bash runs bash', async ($, on) => {
+  const w = claimsWorld(on, { USERPROFILE: 'C:/Users/me' }, false)
+  await readSteps($, w.clock)
+  expect(w.list()?.[0]).toBe('bash')
+  expect(w.asked).toContain(GIT_BASH_PATH)
+})
+
+test('bash: a POSIX home runs bash and does not look for Git Bash', async ($, on) => {
+  const w = claimsWorld(on, { HOME: '/home/me' }, true)
+  await readSteps($, w.clock)
+  expect(w.list()?.[0]).toBe('bash')
+  expect(w.asked).not.toContain(GIT_BASH_PATH)
+})

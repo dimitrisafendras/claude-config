@@ -4,13 +4,18 @@ import type { On, ProcessRunResult } from 'claude-code'
 import { automaticSource, capMessage, dayOf, parseCount, takeTurn } from '../hooks/register'
 
 // Nothing sits beneath the plugin: each hook here stands for the engine.
-function engine(on: On, budget: { line: string; exitCode: number }, env: Record<string, string> = { HOME: '/Users/test' }) {
+function engine(on: On, budget: { line: string; exitCode: number }, env: Record<string, string> = { HOME: '/Users/test' }, gitBash = false) {
   const runs: string[][] = []
   const notes: string[] = []
   const statuses: (string | undefined)[] = []
+  const asked: string[] = []
   const clock = mock.clock(on, { now: 1_000_000 })
   mock.store(on)
   mock.env(on, env)
+  on('fs.exists', (_, e) => {
+    asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    return { value: gitBash && isGitBash(e.path) }
+  })
   on('process.run', (_, e) => {
     runs.push([...e.argv])
     const value: ProcessRunResult =
@@ -33,7 +38,7 @@ function engine(on: On, budget: { line: string; exitCode: number }, env: Record<
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }))
   on('agent.spawn', (_, e) => ({ model: e.model ?? e.parentModel, agentId: 'a1' }))
-  return { runs, notes, statuses, clock }
+  return { runs, notes, statuses, clock, asked }
 }
 
 const ROOM = { line: 'free=75% total=24576MB heavy_procs=0 room_for_heavy_jobs=3 (floor 30%, ~3500MB/job)', exitCode: 0 }
@@ -128,6 +133,52 @@ test('with no HOME (Windows) the budget script comes from USERPROFILE', async ($
   expect(runs[0]).toEqual(['bash', 'C:/Users/me/.claude/mem-budget.sh'])
 })
 
+// ---------- the bash of the scripts ----------
+
+test('bash: CLAUDE_CODE_GIT_BASH_PATH comes first', async ($, on) => {
+  const { runs, clock } = engine(on, { ...ROOM }, { HOME: '/Users/test', CLAUDE_CODE_GIT_BASH_PATH: 'D:/Tools/Git/bin/bash.exe' }, true)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(runs[0]).toEqual(['D:/Tools/Git/bin/bash.exe', '/Users/test/.claude/mem-budget.sh'])
+})
+
+test('bash: a Windows home with Git Bash runs Git Bash, not the bash on PATH (WSL)', async ($, on) => {
+  const { runs, clock } = engine(on, { ...FULL }, { USERPROFILE: 'C:\\Users\\me' }, true)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(runs[0]).toEqual(['C:/Program Files/Git/bin/bash.exe', 'C:/Users/me/.claude/mem-budget.sh'])
+  // Below the floor mem-free.sh runs with it too.
+  expect(runs.find(a => a[1]?.endsWith('mem-free.sh'))?.[0]).toBe('C:/Program Files/Git/bin/bash.exe')
+})
+
+test('bash: a Windows home without Git Bash runs bash', async ($, on) => {
+  const { runs, clock, asked } = engine(on, { ...ROOM }, { USERPROFILE: 'C:/Users/me' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(runs[0]?.[0]).toBe('bash')
+  expect(asked).toContain(GIT_BASH_PATH)
+})
+
+test('bash: a POSIX home runs bash and does not look for Git Bash', async ($, on) => {
+  const { runs, clock, asked } = engine(on, { ...ROOM }, { HOME: '/Users/test' }, true)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(runs[0]?.[0]).toBe('bash')
+  expect(asked).not.toContain(GIT_BASH_PATH)
+})
+
+test('bash: the counter, the decision record and the events run with Git Bash on Windows', async ($, on) => {
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 60, cap: 60, by: {} }), { env: { USERPROFILE: 'C:/Users/test' }, gitBash: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'plugin', name: 'ci-watch' } })
+  expect(r.drop).toMatch(/daily cap reached/)
+  await w.clock.settle()
+  const scripts = w.calls.filter(a => a[1] === '-c' || /\/\.claude\/(decisions|events)\.sh$/.test(a[1] ?? ''))
+  expect(scripts.filter(a => a[1] === '-c').length).toBeGreaterThan(0)
+  expect(scripts.filter(a => (a[1] ?? '').endsWith('/decisions.sh'))).toHaveLength(1)
+  expect(scripts.every(a => a[0] === 'C:/Program Files/Git/bin/bash.exe')).toBe(true)
+})
+
 // ---------- the shared daily cap of automatic turns ----------
 
 const NOW = Date.parse('2026-11-25T12:00:00')
@@ -159,10 +210,16 @@ test('parseCount and takeTurn: one count per local day, refused at the cap', () 
 })
 
 // On Windows the test engine turns /Users/test into E:\Users\test. The paths are kept the way a Linux path is written.
-const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
+// A Windows path loses its drive. On Linux the test engine puts such a path below the working folder
+// ('/work/C:/Users/x'): then everything up to the drive goes too.
+const norm = (path: string) => path.replace(/\\/g, '/').replace(/^(.*\/)?[A-Za-z]:(?=\/)/, '')
+// Git Bash of Git for Windows, without its drive letter (see norm).
+const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
 
 // A world with a file system: the counter file, its lock folder and mv. Every file command comes through `bash -c`.
-function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boolean } = {}) {
+function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boolean; env?: Record<string, string>; gitBash?: boolean } = {}) {
   const files = new Map<string, string>()
   if (start !== undefined) files.set(TURNS, start)
   const dirs = new Set<string>()
@@ -170,12 +227,13 @@ function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boo
   const calls: string[][] = []
   const clock = mock.clock(on, { now: NOW })
   mock.store(on)
-  mock.env(on, { HOME: '/Users/test' })
+  mock.env(on, opts.env ?? { HOME: '/Users/test' })
   const done = (exitCode = 0): { value: ProcessRunResult } => ({ value: { exitCode, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', (_, e) => {
     calls.push([...e.argv])
     const [cmd, flag, script, , x, y] = e.argv
-    if (cmd === 'bash' && flag === '-c' && x !== undefined) {
+    // Any bash: the one on PATH or Git Bash.
+    if (/bash(\.exe)?$/.test(cmd ?? '') && flag === '-c' && x !== undefined) {
       if (script === 'mkdir -p "$1"') return done(opts.isMkdirBroken === true ? 1 : 0)
       if (script === 'mkdir "$1"') {
         if (dirs.has(x)) return done(1)
@@ -191,7 +249,7 @@ function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boo
     }
     return { value: { exitCode: 0, stdout: ROOM.line + '\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  on('fs.exists', (_, e) => ({ value: files.has(norm(e.path)) }))
+  on('fs.exists', (_, e) => ({ value: files.has(norm(e.path)) || (opts.gitBash === true && isGitBash(e.path)) }))
   on('fs.read', (_, e) => ({ value: files.get(norm(e.path)) ?? '' }) as never)
   on('fs.write', (_, e) => {
     files.set(norm(e.path), e.text)

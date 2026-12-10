@@ -13,8 +13,9 @@ import type { EngineInterface, PromptOrigin, Register } from 'claude-code'
 // place (mv), so two sessions never write half a file or lose a count.
 // The folder ~/.claude/autonomy is made when it is missing (an old install has none). Every file command (mkdir,
 // rmdir, mv) runs through `bash -c`, because the mod needs bash for mem-budget.sh anyway, and a Windows desktop app
-// may have no mkdir or mv of its own on its PATH. When the counter cannot be used, the turn still runs (it fails
-// open), and one toast says why, so a broken counter is not silent.
+// may have no mkdir or mv of its own on its PATH. On Windows the first bash on PATH can be WSL, so every script runs
+// with Git Bash (see bashOf; CLAUDE_CODE_GIT_BASH_PATH overrides the choice). When the counter cannot be used, the
+// turn still runs (it fails open), and one toast says why, so a broken counter is not silent.
 // At the cap the mod does three things, once for each refusal or once for each day: it drops the prompt (event
 // `prompt-dropped`), and on the first refusal of a day it adds one decision record with `decisions.sh add`
 // (id `memory-governor-cap-<day>`) and the event `cap-reached`. Events go to the event file with `events.sh add`.
@@ -186,7 +187,7 @@ async function freeMemory($: EngineInterface): Promise<string | undefined> {
   try {
     const home = await homeOf($)
     if (!home) return undefined
-    const ran = await $.process.run(['bash', `${home}/.claude/mem-free.sh`, '--apply', '--apps'], { timeoutMs: 120_000 })
+    const ran = await $.process.run([await bashOf($, home), `${home}/.claude/mem-free.sh`, '--apply', '--apps'], { timeoutMs: 120_000 })
     const line = ran.stdout.trim().split('\n').pop() ?? ''
     return ran.exitCode === 0 && line.startsWith('mem-free:') ? line : undefined
   } catch {
@@ -196,13 +197,11 @@ async function freeMemory($: EngineInterface): Promise<string | undefined> {
 
 async function measure($: EngineInterface): Promise<Reading | undefined> {
   try {
-    if (scriptPath === undefined) {
-      // Windows apps have no HOME, so USERPROFILE stands in.
-      const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
-      if (!home) throw new Error('HOME and USERPROFILE are not set')
-      scriptPath = `${home.replace(/\\/g, '/')}/.claude/mem-budget.sh`
-    }
-    const ran = await $.process.run(['bash', scriptPath], { timeoutMs: 20_000 })
+    // Windows apps have no HOME, so USERPROFILE stands in.
+    const home = await homeOf($)
+    if (!home) throw new Error('HOME and USERPROFILE are not set')
+    scriptPath ??= `${home}/.claude/mem-budget.sh`
+    const ran = await $.process.run([await bashOf($, home), scriptPath], { timeoutMs: 20_000 })
     const r = parseReading(ran.stdout, ran.exitCode, await $.clock.now())
     if (!r) {
       lastError = `unreadable output: ${(ran.stdout + ran.stderr).trim().slice(0, 120)}`
@@ -237,6 +236,23 @@ async function current($: EngineInterface): Promise<Reading | undefined> {
   return last
 }
 
+// ---------- bash ----------
+// bashOf has one copy in each of ci-watch, flow-view, memory-governor, ops-board and verify-gate, because a mod
+// cannot import from another mod. The copies are the same: change all of them together.
+let bashBin: string | undefined
+
+/** The bash for the scripts. On Windows the first bash on PATH can be WSL, so Git Bash comes first. */
+async function bashOf($: EngineInterface, home: string): Promise<string> {
+  if (bashBin) return bashBin
+  const set = await $.env.get('CLAUDE_CODE_GIT_BASH_PATH')
+  if (set) return (bashBin = set)
+  if (/^[A-Za-z]:\//.test(home.replace(/\\/g, '/'))) {
+    const git = 'C:/Program Files/Git/bin/bash.exe'
+    if (await $.fs.exists(git).catch(() => false)) return (bashBin = git)
+  }
+  return (bashBin = 'bash')
+}
+
 async function homeOf($: EngineInterface): Promise<string | undefined> {
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   return home ? home.replace(/\\/g, '/').replace(/\/+$/, '') : undefined
@@ -249,10 +265,11 @@ async function readCount($: EngineInterface, file: string): Promise<TurnCount> {
 }
 
 /** One file command through bash: `script` is the bash text, `args` are $1, $2 ... (never part of the text). */
-export function shArgv(script: string, ...args: string[]): string[] {
-  return ['bash', '-c', script, 'sh', ...args]
+export function shArgv(bash: string, script: string, ...args: string[]): string[] {
+  return [bash, '-c', script, 'sh', ...args]
 }
-const sh = ($: EngineInterface, script: string, ...args: string[]) => $.process.run(shArgv(script, ...args), { timeoutMs: 5_000 })
+const sh = async ($: EngineInterface, script: string, ...args: string[]) =>
+  $.process.run(shArgv(await bashOf($, (await homeOf($)) ?? ''), script, ...args), { timeoutMs: 5_000 })
 
 /** Takes the lock folder; a lock older than LOCK_STALE_MS is left by a dead writer and is removed. Makes the folder when it is missing. */
 async function lock($: EngineInterface, dir: string, path: string): Promise<boolean> {
@@ -311,7 +328,7 @@ async function addEvent($: EngineInterface, event: string, detail: Record<string
   try {
     const home = await homeOf($)
     if (!home) return
-    await $.process.run(['bash', `${home}/.claude/events.sh`, 'add', 'memory-governor', event, '--detail', JSON.stringify(detail)], { timeoutMs: 10_000 })
+    await $.process.run([await bashOf($, home), `${home}/.claude/events.sh`, 'add', 'memory-governor', event, '--detail', JSON.stringify(detail)], { timeoutMs: 10_000 })
   } catch {
     // The event is a count for the report, not a gate.
   }
@@ -327,7 +344,7 @@ async function recordCap($: EngineInterface, c: TurnCount, who: string): Promise
     if (!home) return
     await $.process.run(
       [
-        'bash', `${home}/.claude/decisions.sh`, 'add',
+        await bashOf($, home), `${home}/.claude/decisions.sh`, 'add',
         '--id', `memory-governor-cap-${c.day}`,
         '--question', `The daily cap of ${c.cap} automatic turns is reached (${c.day}). Every loop waits until local midnight. Raise the cap?`,
         '--option', 'wait until local midnight', '--option', 'raise the cap',

@@ -18,6 +18,9 @@ import type { EngineInterface, Register } from 'claude-code'
 // permission check, so the person (or the auto-mode classifier) sees it once,
 // when it is set, like any Bash command.
 //
+// The check runs with `bash -lc`. On Windows the first bash on PATH can be WSL, so the mod runs Git Bash there (see
+// bashOf; CLAUDE_CODE_GIT_BASH_PATH overrides the choice).
+//
 // The file .claude/verify.sh never runs on its own: a cloned repo, or the
 // agent with the Write tool, could put any code in it. The person approves it
 // with /verify-gate set file; the mod keeps the approved text and refuses to
@@ -115,8 +118,30 @@ async function fileChanged($: EngineInterface, cwd: string, gate: Gate): Promise
 
 const CHANGED = `${FILE_CHECK} changed after you approved it. It does not run. Read it, then approve it again with /verify-gate set file.`
 
+// ---------- bash ----------
+// bashOf has one copy in each of ci-watch, flow-view, memory-governor, ops-board and verify-gate, because a mod
+// cannot import from another mod. The copies are the same: change all of them together.
+let bashBin: string | undefined
+
+/** The bash for the scripts. On Windows the first bash on PATH can be WSL, so Git Bash comes first. */
+async function bashOf($: EngineInterface, home: string): Promise<string> {
+  if (bashBin) return bashBin
+  const set = await $.env.get('CLAUDE_CODE_GIT_BASH_PATH')
+  if (set) return (bashBin = set)
+  if (/^[A-Za-z]:\//.test(home.replace(/\\/g, '/'))) {
+    const git = 'C:/Program Files/Git/bin/bash.exe'
+    if (await $.fs.exists(git).catch(() => false)) return (bashBin = git)
+  }
+  return (bashBin = 'bash')
+}
+
+/** The user's home folder: HOME, else USERPROFILE (Windows apps have no HOME); '' when neither is set. */
+async function homeOf($: EngineInterface): Promise<string> {
+  return (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || ''
+}
+
 async function runCheck($: EngineInterface, cwd: string, gate: Gate) {
-  const r = await $.process.run(['bash', '-lc', gate.command], { cwd, timeoutMs: TIMEOUT_MS })
+  const r = await $.process.run([await bashOf($, await homeOf($)), '-lc', gate.command], { cwd, timeoutMs: TIMEOUT_MS })
   return { code: r.exitCode, output: `${r.stdout}\n${r.stderr}` }
 }
 
