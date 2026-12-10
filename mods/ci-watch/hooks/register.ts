@@ -1,5 +1,5 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
-import { autoMergeDecision, type MergePr, type Method } from './merge-rules.js'
+import { autoMergeDecision, isSuperseded, type MergePr, type Method } from './merge-rules.js'
 
 // ci-watch: keeps a watch list of pull requests in $.store, polls each one
 // with `gh pr view` on a $.clock timer, and starts a turn ($.prompt.submit)
@@ -32,13 +32,26 @@ import { autoMergeDecision, type MergePr, type Method } from './merge-rules.js'
 //   memory-governor) is no turn: the count goes back and the event waits.
 // With `off`, ci-watch acts as before the loop (0.2.x).
 //
+// One owner: one PR gives its turns (fix, merge, hold, verify, close) to one session only.
+// The first watch of a PR is its owner. A watch that another session adds later is a standby:
+// it polls nothing and starts no turn. When two owner watches of one PR are alive (two adds at
+// the same moment, or entries from before 0.8.0), the one added later makes itself a standby
+// before it polls. A standby becomes the owner when the owner watch is gone (the owner removed
+// it, or finished the loop), or through the lease when the owner session ended.
+//
 // Lease: each watch entry has `leaseUntil`, which its session renews at each
-// poll. When a session ends, its lease runs out. Then another session adopts the
-// entry at its start or at its next poll: first a session whose working folder
-// is the same repo, after one more lease time any session. The adopter writes a
-// claim on the entry, reads it again at least one minute later, and moves the
+// poll. When a session ends, its lease runs out. Then a session with a reason to own
+// the watch adopts the entry at its start or at its next poll: a session that watches
+// the PR already (a standby), or a session whose working folder is the folder of the
+// ended session. A session that is only in the same repo does not adopt it. The adopter
+// writes a claim on the entry, reads it again at least one minute later, and moves the
 // entry only when the claim is still its own. The entry keeps its fix-try count
 // and its phase. An entry with no lease (from before 0.7.0) is not adopted.
+//
+// Open PRs only: ci-watch adds no watch for a PR that is merged or closed (a CI wait
+// command, a push or an add in a branch whose PR merged long ago). A PR that it sees
+// merged or closed at its first poll leaves the list with no deploy watch and no turn.
+// The deploy watch, the verify turn and the close turn are only for a PR that ci-watch saw open.
 //
 // Option `flakyChecks` (default empty): known flaky checks, for example
 // `owner/name: e2e*, smoke; owner/*: flaky-*` (`*` is any text; a pattern with no
@@ -126,8 +139,6 @@ export const LEASE_MS = 15 * 60_000
 const CLAIM_SETTLE_MS = 60_000
 /** A claim that its session did not complete in this long is void. */
 const CLAIM_TTL_MS = 10 * 60_000
-/** A session in another repo waits this long more than a session in the same repo before it adopts. */
-const OTHER_REPO_WAIT_MS = LEASE_MS
 const DECIDE_MS = 24 * 3600 * 1000
 const OFF_FILE = '.claude/autonomy.off'
 const DECISIONS_SCRIPT = '.claude/decisions.sh'
@@ -186,6 +197,38 @@ type Entry = {
   adoptedFrom?: string
   /** The head commit whose known flaky checks ci-watch ran again. */
   flakyRerunSha?: string
+  /** The working folder of the session that holds the watch. A session in the same folder can adopt it. */
+  cwd?: string
+  /** True: another session owns the PR and gets its turns. This entry polls nothing and starts no turn. */
+  standby?: boolean
+  /** True: gh said that the PR was open when the watch was added. Only a PR that ci-watch saw open gets the deploy watch. */
+  sawOpen?: boolean
+}
+
+/** What the owner rule reads of a watch entry. */
+export type Watch = { sessionId: string; repo: string; number: number; addedAt: number; leaseUntil?: number; standby?: boolean }
+
+const isSamePr = (a: { repo: string; number: number }, b: { repo: string; number: number }) =>
+  a.number === b.number && a.repo.toLowerCase() === b.repo.toLowerCase()
+/** True while the session of the entry renews its lease. An entry with no lease (from before 0.7.0) is never alive. */
+const isLive = (e: Watch, now: number) => typeof e.leaseUntil === 'number' && e.leaseUntil > now
+/** The order of two watches of one PR: the one added first is first, and the session id decides a tie. */
+const isFirst = (a: Watch, b: Watch) => (a.addedAt !== b.addedAt ? a.addedAt < b.addedAt : a.sessionId < b.sessionId)
+
+/**
+ * One PR has one owner: only the owner entry polls the PR and gets its turns. `all`: the watch entries of every
+ * session. Every session computes the same answer from the same store, so two sessions never both own one PR.
+ * - An owner entry stays the owner, unless a live owner entry of another session is first: then it is a standby.
+ * - A standby stays a standby while another session has an owner entry. A live one has the turns. One whose lease
+ *   ran out goes to a new owner through the claim of `adopt`, not here.
+ * - With no owner entry left, the first live standby becomes the owner.
+ */
+export function roleOf(e: Watch, all: readonly Watch[], now: number): 'owner' | 'standby' {
+  const peers = all.filter(o => o.sessionId !== e.sessionId && isSamePr(o, e) && typeof o.leaseUntil === 'number')
+  const owners = peers.filter(o => !o.standby)
+  if (!e.standby) return owners.some(o => isLive(o, now) && isFirst(o, e)) ? 'standby' : 'owner'
+  if (owners.length > 0) return 'standby'
+  return peers.some(o => isLive(o, now) && isFirst(o, e)) ? 'standby' : 'owner'
 }
 
 /** One line of the option flakyChecks: a repo (`owner/name`, `owner/*` or `*`) and its check name patterns. */
@@ -241,7 +284,8 @@ type Run = {
   url?: string
 }
 
-type PrRef = { repo: string; number: number; url?: string }
+/** `state`: OPEN, MERGED or CLOSED, when a gh call for the ref gave it. */
+type PrRef = { repo: string; number: number; url?: string; state?: string }
 
 type Check = {
   __typename?: string
@@ -279,8 +323,6 @@ let isTicking = false
 let allowPoll = false
 let lastError: string | undefined
 let myLogin: string | undefined
-/** The repo of the session's working folder (owner/name, lower case), '' when none. */
-let myRepo: string | undefined
 /** The bash to run scripts with. */
 let bashBin: string | undefined
 /** The last dropped prompt, so one drop gives one event and not one at each poll. */
@@ -317,29 +359,12 @@ const keyOf = (owner: string, r: { repo: string; number: number }) =>
 const FAIL = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 const PENDING_STATE = new Set(['PENDING', 'EXPECTED'])
 
-/**
- * True when a cancelled run was replaced: a run of the same check that did not start before it is in progress or
- * has a result other than CANCELLED. A workflow with a concurrency rule cancels its older run on each new event,
- * and the pull request then lists the two runs. Only the newer run says if the check passed.
- */
-function isSuperseded(c: Check, all: Check[]): boolean {
-  if (c.conclusion !== 'CANCELLED') return false
-
-  return all.some(
-    o =>
-      o !== c &&
-      o.name === c.name &&
-      o.workflowName === c.workflowName &&
-      o.conclusion !== 'CANCELLED' &&
-      (o.startedAt === undefined || c.startedAt === undefined || o.startedAt >= c.startedAt),
-  )
-}
-
 export function verdictOf(pr: PrView): { verdict: Verdict; failed: Failed[]; pending: number } {
   const failed: Failed[] = []
   let pending = 0
   const checks = pr.statusCheckRollup ?? []
   for (const c of checks) {
+    // A cancelled run that a newer run replaced is no check: the one rule of merge-rules.ts.
     if (isSuperseded(c, checks)) continue
     const name = c.name ?? c.context ?? 'check'
     const url = c.detailsUrl ?? c.targetUrl
@@ -452,23 +477,45 @@ async function gh($: $T, args: string[], cwd?: string) {
   return $.process.run(['gh', ...args], { cwd, timeoutMs: 30_000 })
 }
 
+/**
+ * The open PR of the branch in `cwd`. `gh pr view` with no number also gives a PR of the branch that merged or
+ * closed long ago: that is no PR to watch, so the answer is undefined.
+ */
 async function prOfBranch($: $T, cwd?: string): Promise<PrRef | undefined> {
-  const r = await gh($, ['pr', 'view', '--json', 'number,url,headRefName,headRepository'], cwd)
+  const r = await gh($, ['pr', 'view', '--json', 'number,url,state,headRefName,headRepository'], cwd)
   if (r.exitCode !== 0) return undefined
-  const j = JSON.parse(r.stdout) as { url?: string }
-  return j.url ? refOfUrl(j.url) : undefined
+  const j = JSON.parse(r.stdout) as { url?: string; state?: string }
+  const ref = j.url && j.state === 'OPEN' ? refOfUrl(j.url) : undefined
+  return ref ? { ...ref, state: 'OPEN' } : undefined
 }
 
 async function resolveRef($: $T, spec: string, cwd?: string): Promise<PrRef | string> {
   const p = parsePrSpec(spec)
   if (!p) return `ci-watch: cannot read "${spec}". Use a PR URL, owner/repo#N or N.`
   if ('repo' in p) return p
-  const r = await gh($, ['pr', 'view', String(p.number), '--json', 'number,url'], cwd)
+  const r = await gh($, ['pr', 'view', String(p.number), '--json', 'number,url,state'], cwd)
   if (r.exitCode !== 0) return `ci-watch: gh pr view ${p.number} failed: ${r.stderr.trim()}`
-  const j = JSON.parse(r.stdout) as { url?: string }
+  const j = JSON.parse(r.stdout) as { url?: string; state?: string }
   const ref = j.url ? refOfUrl(j.url) : undefined
-  return ref ?? `ci-watch: gh pr view ${p.number} gave no PR URL.`
+  if (!ref) return `ci-watch: gh pr view ${p.number} gave no PR URL.`
+  return j.state ? { ...ref, state: j.state } : ref
 }
+
+/** The state of a PR (OPEN, MERGED, CLOSED): from the ref when gh gave it, else one `gh pr view`. Undefined: gh did not say. */
+async function stateOf($: $T, ref: PrRef): Promise<string | undefined> {
+  if (ref.state) return ref.state
+  const r = await gh($, ['pr', 'view', String(ref.number), '-R', ref.repo, '--json', 'state'])
+  if (r.exitCode !== 0) return undefined
+  try {
+    const state = (JSON.parse(r.stdout) as { state?: unknown }).state
+    return typeof state === 'string' ? state : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The answer to an add of a PR that is merged or closed. */
+const notOpenText = (ref: PrRef, state: string) => `ci-watch: ${label(ref)} is ${state.toLowerCase()}; ci-watch watches only an open PR.`
 
 // ---------- store ----------
 
@@ -503,12 +550,43 @@ async function recordDecision($: $T, d: DecisionRecord) {
   await $.store.set(DECISIONS_KEY, [...list.filter(x => x.id !== d.id), d].slice(-20))
 }
 
-async function addWatch($: $T, ref: PrRef): Promise<{ entry: Entry; isNew: boolean }> {
+/** The watch entries of every session. */
+async function allWatches($: $T): Promise<Entry[]> {
+  const out: Entry[] = []
+  for (const k of await $.store.keys()) {
+    if (!k.startsWith(KEY_PREFIX)) continue
+    const v = (await $.store.get(k)) as Entry | undefined
+    if (v && typeof v.number === 'number' && typeof v.repo === 'string' && typeof v.sessionId === 'string') out.push(v)
+  }
+  return out
+}
+
+/** A folder path to compare: `/` for `\`, and no `/` at the end. */
+const folderOf = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+
+/** The working folder of this session, undefined when the engine does not say. */
+async function folderHere($: $T): Promise<string | undefined> {
+  try {
+    const p = await $.session.cwd()
+    return p ? folderOf(p) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Adds a watch. `isOpen`: gh said that the PR is open. When another session holds the owner watch of the PR, the new
+ * watch is a standby: one PR has one owner. That also holds for an owner watch whose lease ran out: this session
+ * then takes it over with its state through the claim of `adopt`.
+ */
+async function addWatch($: $T, ref: PrRef, isOpen = false): Promise<{ entry: Entry; isNew: boolean }> {
   const s = await sessionOf($)
   const k = keyOf(s, ref)
   const old = (await $.store.get(k)) as Entry | undefined
   if (old) return { entry: old, isNew: false }
   const now = await $.clock.now()
+  const owner = (await allWatches($)).find(o => o.sessionId !== s && isSamePr(o, ref) && !o.standby && typeof o.leaseUntil === 'number')
+  const here = await folderHere($)
   const entry: Entry = {
     sessionId: s,
     repo: ref.repo,
@@ -516,27 +594,48 @@ async function addWatch($: $T, ref: PrRef): Promise<{ entry: Entry; isNew: boole
     url: ref.url ?? `https://github.com/${ref.repo}/pull/${ref.number}`,
     addedAt: now,
     leaseUntil: now + LEASE_MS,
+    ...(here ? { cwd: here } : {}),
+    ...(owner ? { standby: true } : isOpen ? { sawOpen: true } : {}),
   }
   await save($, entry)
-  await emit($, 'watch-added', entry)
+  await emit($, 'watch-added', entry, owner ? { standby: true, owner: owner.sessionId } : {})
   await showStatus($)
   return { entry, isNew: true }
 }
 
-// ---------- lease ----------
+/** What a watch does in this session, for the model: the owner gets the turns, a standby gets none. */
+const does = (e: Entry) => (e.standby ? 'as a standby: another session watches this PR and gets its turns' : `and ${effect()}`)
 
-/** The repo of the session's working folder, from `git remote get-url origin`; '' when it has none. */
-async function repoOfSession($: $T): Promise<string> {
-  if (myRepo !== undefined) return myRepo
-  try {
-    const r = await $.process.run(['git', '-C', await $.session.cwd(), 'remote', 'get-url', 'origin'], { timeoutMs: 5000 })
-    const m = r.exitCode === 0 ? /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/.exec(r.stdout.trim()) : null
-    myRepo = m?.[1] ? m[1].toLowerCase() : ''
-  } catch {
-    myRepo = ''
-  }
-  return myRepo
+/**
+ * A standby entry holds no state of the PR (no verdict, no phase, no fix tries): only which PR it is, and the
+ * auto-merge choice of its session. So a standby that becomes the owner reads the PR as for the first time, and a
+ * PR that the old owner took to its end starts no second verify or close turn.
+ */
+const asStandby = (e: Entry): Entry => ({
+  sessionId: e.sessionId,
+  repo: e.repo,
+  number: e.number,
+  url: e.url,
+  title: e.title,
+  autoMerge: e.autoMerge,
+  addedAt: e.addedAt,
+  leaseUntil: e.leaseUntil,
+  cwd: e.cwd,
+  standby: true,
+})
+
+/** Sets an own entry to what the owner rule says (`roleOf`), and returns it. */
+async function withRole($: $T, e: Entry, all: readonly Entry[], now: number): Promise<Entry> {
+  const isStandby = roleOf(e, all, now) === 'standby'
+  if (isStandby === (e.standby === true)) return e
+  const next: Entry = isStandby ? asStandby(e) : { ...e, standby: undefined }
+  await save($, next)
+  const owner = all.find(o => o.sessionId !== e.sessionId && isSamePr(o, e) && !o.standby && isLive(o, now))
+  await emit($, isStandby ? 'watch-standby' : 'watch-owner', next, isStandby ? { owner: owner?.sessionId ?? null } : {})
+  return next
 }
+
+// ---------- lease ----------
 
 /** Renews the lease of each own entry, and clears a claim of another session on it. */
 async function renew($: $T, list: Entry[], now: number): Promise<Entry[]> {
@@ -550,7 +649,10 @@ async function renew($: $T, list: Entry[], now: number): Promise<Entry[]> {
 }
 
 /**
- * Adopts the entries of other sessions whose lease ran out. Two steps, so two sessions never both take one entry:
+ * Adopts the owner entries of other sessions whose lease ran out. Only a session with a reason to own the watch
+ * adopts it: a session that watches the PR already (a standby), or a session in the working folder of the ended
+ * session. A session that is only in the same repo has no reason: it can be the lane of another ticket.
+ * Two steps, so two sessions never both take one entry:
  * 1. Claim: write `claimBy` on the old entry. 2. At least CLAIM_SETTLE_MS later: read it again, and move the entry
  * to this session only when the claim is still this session's. A store write is atomic, so the last claim wins and
  * every other claimer sees that at its second read.
@@ -559,27 +661,44 @@ async function adopt($: $T): Promise<void> {
   const me = await sessionOf($)
   const now = await $.clock.now()
   const mine = `${KEY_PREFIX}${me}/`
+  const here = await folderHere($)
+  const found: [string, Entry][] = []
   for (const k of await $.store.keys()) {
-    if (!k.startsWith(KEY_PREFIX) || k.startsWith(mine)) continue
+    if (!k.startsWith(KEY_PREFIX)) continue
     const v = (await $.store.get(k)) as Entry | undefined
+    if (v && typeof v.number === 'number' && typeof v.repo === 'string') found.push([k, v])
+  }
+  for (const [k, v] of found) {
+    if (k.startsWith(mine)) continue
     // An entry with no lease is from before 0.7.0: it is not adopted (the prune removes it after 14 days).
-    if (!v || typeof v.number !== 'number' || typeof v.leaseUntil !== 'number' || v.leaseUntil > now) continue
+    if (typeof v.leaseUntil !== 'number' || v.leaseUntil > now) continue
+    // A standby holds no watch: there is nothing to adopt (the prune removes it).
+    if (v.standby) continue
+    // Another session owns the PR and is alive (two owner entries from before 0.8.0): the ended entry only goes.
+    if (found.some(([, o]) => o.sessionId !== v.sessionId && o.sessionId !== me && isSamePr(o, v) && !o.standby && isLive(o, now))) {
+      await $.store.delete(k)
+      continue
+    }
+    const own = await entryOf($, v)
     if (v.claimBy === me) {
       // This read is the second read: the claim was written at an earlier pass, at least CLAIM_SETTLE_MS ago.
       if (now - (v.claimAt ?? now) < CLAIM_SETTLE_MS) continue
-      if (!(await entryOf($, v))) {
+      if (!own || own.standby) {
         // The new key first, then the old key goes: a stop between the two leaves a copy, never a loss.
         // The verify turn of the old session cannot end here, and a green PR gets its merge turn again.
+        // A standby has no state of its own: it takes the state of the owner, and keeps its own auto-merge choice.
         const moved: Entry = {
           ...v,
           sessionId: me,
           leaseUntil: now + LEASE_MS,
           adoptedFrom: v.sessionId,
+          cwd: here ?? v.cwd,
           claimBy: undefined,
           claimAt: undefined,
           verifyTurn: undefined,
           signature: undefined,
           merging: undefined,
+          ...(own?.autoMerge !== undefined ? { autoMerge: own.autoMerge } : {}),
         }
         await save($, moved)
         await emit($, 'adopted', moved, { from: v.sessionId, phase: moved.phase ?? 'ci', tries: moved.tries ?? 0 })
@@ -589,13 +708,13 @@ async function adopt($: $T): Promise<void> {
       continue
     }
     if (v.claimBy !== undefined && now - (v.claimAt ?? 0) < CLAIM_TTL_MS) continue
-    const wait = v.repo.toLowerCase() === (await repoOfSession($)) ? 0 : OTHER_REPO_WAIT_MS
-    if (now - v.leaseUntil < wait) continue
-    // This session watches the PR already: the old entry only goes.
-    if (await entryOf($, v)) {
+    // This session owns a watch of the PR already: the old entry only goes.
+    if (own && !own.standby) {
       await $.store.delete(k)
       continue
     }
+    // No watch of the PR here, and not the folder of the ended session: no reason to own it.
+    if (!own && (here === undefined || v.cwd === undefined || folderOf(v.cwd) !== here)) continue
     await $.store.set(k, { ...v, claimBy: me, claimAt: now })
   }
 }
@@ -714,6 +833,8 @@ async function showStatus($: $T) {
   }
   const counts = new Map<string, number>()
   for (const e of list) {
+    // A standby does not poll: it has no state to show.
+    if (e.standby) continue
     const v = e.phase === 'deploy' ? 'deploying' : e.phase === 'verify' || e.phase === 'close' ? 'verifying' : e.phase === 'handed' ? '' : (e.verdict ?? 'pending')
     if (v) counts.set(v, (counts.get(v) ?? 0) + 1)
   }
@@ -725,7 +846,7 @@ async function showStatus($: $T) {
   const parts = order.filter(v => counts.has(v)).map(v => `${counts.get(v)} ${v}`)
   let text = `ci ${parts.join(' · ')}`
   const merges = list
-    .filter(e => e.verdict === 'green' && !e.phase && (e.merging || e.hold))
+    .filter(e => !e.standby && e.verdict === 'green' && !e.phase && (e.merging || e.hold))
     .slice(0, 2)
     .map(e => (e.merging ? `${label(e)} merging` : `${label(e)} held: ${(e.hold ?? '').slice(0, 60)}`))
   if (merges.length) text += ` · ${merges.join(' · ')}`
@@ -1273,6 +1394,15 @@ async function pollOne($: $T, e: Entry): Promise<boolean> {
   }
   const name = label(e)
 
+  // The deploy watch, the verify turn and the close turn are only for a PR that ci-watch saw open. A PR that is
+  // merged or closed at its first sight (gh said no state at the add, or a standby became the owner after the
+  // loop of the old owner) only leaves the list.
+  if ((verdict === 'merged' || verdict === 'closed') && e.verdict === undefined && !e.sawOpen) {
+    await $.store.delete(keyOf(e.sessionId, e))
+    await emit($, 'watch-dropped', next, { state: verdict })
+    $.ui.toast(`${name} is already ${verdict}; ci-watch does not watch it`)
+    return true
+  }
   if (verdict === 'merged' && loopOn && pr.mergeCommit?.oid) {
     await save($, { ...next, phase: 'deploy', sha: pr.mergeCommit.oid, mergedAt: now })
     await emit($, 'merged', next, { sha: pr.mergeCommit.oid })
@@ -1330,7 +1460,13 @@ async function tick($: $T) {
       lastError = `adopt: ${String(err)}`
     }
     let isLimited = false
-    for (const e of await renew($, await entries($), await $.clock.now())) {
+    const now = await $.clock.now()
+    const mine = await renew($, await entries($), now)
+    const all = mine.length > 0 ? await allWatches($) : []
+    for (const own of mine) {
+      // One PR has one owner: a standby polls nothing and starts no turn.
+      const e = await withRole($, own, all, now)
+      if (e.standby) continue
       if (!(await pollOne($, e))) {
         isLimited = true
         break
@@ -1363,7 +1499,7 @@ async function runCommand($: $T, args: string): Promise<string> {
       ? `auto-merge on: ci-watch merges your own green, clean PRs (option autoMerge).${autoMergeSkip.length ? ` Not in: ${autoMergeSkip.join(', ')} (option autoMergeSkip).` : ''}`
       : 'auto-merge off: only PRs with auto-merge on (option autoMerge).'
     const rows = list.map(e => {
-      const stage = e.phase === 'deploy' ? 'merged, deploy watched' : e.phase === 'verify' ? 'merged, verify turn' : e.phase === 'close' ? 'verified, close turn next' : e.phase === 'handed' ? 'merged, fix in a follow-up PR' : (e.verdict ?? 'not checked yet')
+      const stage = e.standby ? 'standby: another session has its turns' : e.phase === 'deploy' ? 'merged, deploy watched' : e.phase === 'verify' ? 'merged, verify turn' : e.phase === 'close' ? 'verified, close turn next' : e.phase === 'handed' ? 'merged, fix in a follow-up PR' : (e.verdict ?? 'not checked yet')
       const notes = [
         ...(e.tries ? [`fix try ${e.tries} of ${MAX_TRIES}`] : []),
         ...(e.gaveUp ? ['stopped: needs-you'] : []),
@@ -1401,12 +1537,15 @@ async function runCommand($: $T, args: string): Promise<string> {
     if (!spec) return `Usage: /ci-watch ${sub} <pr-url | owner/repo#N | N>${sub === 'auto-merge' ? ' on|off' : ''}`
     const ref = await resolveRef($, spec, cwd)
     if (typeof ref === 'string') return ref
-    if (sub === 'add') {
-      const { isNew } = await addWatch($, ref)
-      return isNew ? `ci-watch: now watching ${label(ref)}.` : `ci-watch: already watching ${label(ref)}.`
-    }
     const k = keyOf(await sessionOf($), ref)
     const old = (await $.store.get(k)) as Entry | undefined
+    // A new watch is only for an open PR. When gh does not say the state, the first poll decides.
+    const state = old || sub === 'remove' ? undefined : await stateOf($, ref)
+    if (state !== undefined && state !== 'OPEN') return notOpenText(ref, state)
+    if (sub === 'add') {
+      const { entry, isNew } = await addWatch($, ref, state === 'OPEN')
+      return `ci-watch: ${isNew ? 'now' : 'already'} watching ${label(ref)}${entry.standby ? ` ${does(entry)}` : ''}.`
+    }
     if (sub === 'remove') {
       if (!old) return `ci-watch: ${label(ref)} is not watched.`
       await $.store.delete(k)
@@ -1415,7 +1554,7 @@ async function runCommand($: $T, args: string): Promise<string> {
     }
     const on = rest[1]
     if (on !== 'on' && on !== 'off') return 'Usage: /ci-watch auto-merge <pr> on|off'
-    const entry = old ?? (await addWatch($, ref)).entry
+    const entry = old ?? (await addWatch($, ref, state === 'OPEN')).entry
     // A green PR with auto-merge newly on gets its prompt at the next tick.
     await save($, { ...entry, autoMerge: on === 'on', signature: on === 'on' && entry.verdict === 'green' ? undefined : entry.signature })
     return `ci-watch: auto-merge ${on} for ${label(ref)}.`
@@ -1465,7 +1604,8 @@ export const register: Register = (on, options) => {
             ? 'starts a new turn when it turns red, has conflicts, or (with auto-merge) is green'
             : 'starts a new turn when it is green with auto-merge on; for red CI and conflicts it only sends a notification, and another watcher does the fix') +
           (loopOn ? '; after a merge it watches the deploy run and starts the verify, close and cleanup turns' : '') +
-          '. Call this instead of sleeping or polling CI. `pr` is a PR URL, owner/repo#N, or a number in the repo at `cwd` (default: the session directory).',
+          '. Call this instead of sleeping or polling CI. `pr` is a PR URL, owner/repo#N, or a number in the repo at `cwd` (default: the session directory).' +
+          ' Only an open PR is added. One PR gives its turns to one session: when another session watches the PR already, this session is a standby and gets a turn only after that session ended.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -1512,7 +1652,10 @@ export const register: Register = (on, options) => {
       const cwd = typeof args.cwd === 'string' ? args.cwd : await $.session.cwd()
       const ref = await resolveRef($, pr, cwd)
       if (typeof ref === 'string') return { result: ref }
-      let { entry, isNew } = await addWatch($, ref)
+      // A new watch is only for an open PR. When gh does not say the state, the first poll decides.
+      const state = (await entryOf($, ref)) ? undefined : await stateOf($, ref)
+      if (state !== undefined && state !== 'OPEN') return { result: notOpenText(ref, state) }
+      let { entry, isNew } = await addWatch($, ref, state === 'OPEN')
       let note = ''
       const follows = typeof args.follows === 'string' ? parsePrSpec(args.follows) : undefined
       if (isRef(follows)) {
@@ -1526,13 +1669,15 @@ export const register: Register = (on, options) => {
       }
       if (args.auto_merge === true && entry.autoMerge !== true) {
         await save($, { ...entry, autoMerge: true, signature: entry.verdict === 'green' ? undefined : entry.signature })
-        note += ' Auto-merge is on: at green ci-watch merges it when the auto-merge rules hold, else a turn says why.'
+        note += entry.standby
+          ? ' Auto-merge is on for the time when this session has the watch.'
+          : ' Auto-merge is on: at green ci-watch merges it when the auto-merge rules hold, else a turn says why.'
       } else if (args.auto_merge === false && entry.autoMerge !== false) {
         await save($, { ...entry, autoMerge: false })
         note += ' Auto-merge is off for this PR.'
       }
       return {
-        result: `ci-watch ${isNew ? 'now watches' : 'already watches'} ${label(ref)} and ${effect()}.${note} Do not poll CI.`,
+        result: `ci-watch ${isNew ? 'now watches' : 'already watches'} ${label(ref)} ${does(entry)}.${note} Do not poll CI.`,
       }
     } catch (err) {
       return { result: `ci-watch: could not add the PR: ${String(err)}` }
@@ -1601,10 +1746,12 @@ export const register: Register = (on, options) => {
           const r = await resolveRef($, String(named.number), dir)
           ref = typeof r === 'string' ? undefined : r
         } else ref = await prOfBranch($, dir)
-        if (ref) {
-          await addWatch($, ref)
+        // Only an open PR gets a watch, and only then the command is refused: with a PR that is merged or closed,
+        // or when gh does not say the state, the command runs and the answer names no PR.
+        if (ref && (await stateOf($, ref)) === 'OPEN') {
+          const { entry } = await addWatch($, ref, true)
           return {
-            deny: `ci-watch watches ${label(ref)} and ${effect()}. Do not poll; continue with other work or end the turn.`,
+            deny: `ci-watch watches ${label(ref)} ${does(entry)}. Do not poll; continue with other work or end the turn.`,
           }
         }
       }
@@ -1643,8 +1790,9 @@ export const register: Register = (on, options) => {
             ? { repo: fromOutput[1], number: Number(fromOutput[2]) }
             : await prOfBranch($, dir)
         if (ref) {
-          const { isNew } = await addWatch($, ref)
-          const note = `ci-watch ${isNew ? 'now watches' : 'still watches'} ${label(ref)} and ${effect()}. Do not poll CI.`
+          // The PR is open: `gh pr create` just made it, or gh said so for the PR of the branch.
+          const { entry, isNew } = await addWatch($, ref, true)
+          const note = `ci-watch ${isNew ? 'now watches' : 'still watches'} ${label(ref)} ${does(entry)}. Do not poll CI.`
           return { ...ran, context: [...(ran.context ?? []), note] }
         }
       }

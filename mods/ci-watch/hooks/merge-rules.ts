@@ -44,10 +44,32 @@ export type MergeDecision = { merge: true; method: Method } | { merge: false; re
 
 const GREEN_CONCLUSIONS = ['SUCCESS', 'NEUTRAL', 'SKIPPED']
 
-/** Names every check that is not green: pending, failed or of unknown kind. */
+/**
+ * True when a cancelled run was replaced: a run of the same check that did not start before it is in progress or
+ * has a result other than CANCELLED. A workflow with a concurrency rule cancels its older run on each new event,
+ * and the pull request then lists the two runs. Only the newer run says if the check passed.
+ * The verdict of a PR (`verdictOf` in register.ts) and the merge rule (`notGreenChecks`) use this one function, so
+ * a PR is never green for the one and red for the other.
+ */
+export function isSuperseded(c: CheckEntry, all: readonly CheckEntry[]): boolean {
+  if (c.conclusion !== 'CANCELLED') return false
+  const started = c.startedAt
+
+  return all.some(
+    o =>
+      o !== c &&
+      o.name === c.name &&
+      o.workflowName === c.workflowName &&
+      o.conclusion !== 'CANCELLED' &&
+      (typeof o.startedAt !== 'string' || typeof started !== 'string' || o.startedAt >= started),
+  )
+}
+
+/** Names every check that is not green: pending, failed or of unknown kind. A replaced cancelled run is no check. */
 export function notGreenChecks(rollup: readonly CheckEntry[]): string[] {
   const bad: string[] = []
   for (const c of rollup) {
+    if (isSuperseded(c, rollup)) continue
     if (c.__typename === 'CheckRun') {
       const name = typeof c.name === 'string' ? c.name : '(unnamed check)'
       if (c.status !== 'COMPLETED') bad.push(`${name} ${String(c.status ?? 'PENDING')}`)

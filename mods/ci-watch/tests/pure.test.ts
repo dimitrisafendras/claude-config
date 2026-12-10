@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { dayOf, deployOf, isFlaky, nextMidnight, parseFlaky, ticketOf, verdictOf, VERIFY_RE } from '../hooks/register'
-import { autoMergeDecision, methodFor, productionReason, type MergeInput } from '../hooks/merge-rules'
+import { dayOf, deployOf, isFlaky, nextMidnight, parseFlaky, roleOf, ticketOf, verdictOf, VERIFY_RE, type Watch } from '../hooks/register'
+import { autoMergeDecision, methodFor, notGreenChecks, productionReason, type MergeInput } from '../hooks/merge-rules'
 
 const run = (name: string, conclusion: string | undefined, startedAt: string, status = 'COMPLETED') => ({
   __typename: 'CheckRun',
@@ -31,6 +31,36 @@ test('a cancelled run stays a failure when nothing replaced it', () => {
   expect(
     verdictOf({ state: 'OPEN', statusCheckRollup: [run('record', 'CANCELLED', '2026-01-01T10:00:00Z'), cancelled] }).verdict,
   ).toBe('red')
+})
+
+test('roleOf: one PR has one owner, and every session computes the same one', () => {
+  const now = 1_000_000
+  const watch = (sessionId: string, addedAt: number, more: Partial<Watch> = {}): Watch => ({ sessionId, repo: 'o/r', number: 5, addedAt, leaseUntil: now + 60_000, ...more })
+  const a = watch('a', 100)
+  const b = watch('b', 200)
+  // Alone, or with watches of other PRs: the owner.
+  expect(roleOf(a, [a], now)).toBe('owner')
+  expect(roleOf(a, [a, { ...b, number: 6 }, { ...b, repo: 'x/y' }], now)).toBe('owner')
+  // Two live owner watches: the one added first keeps the PR. The repo name has no case. The session id decides a tie.
+  expect([roleOf(a, [a, b], now), roleOf(b, [a, b], now)]).toEqual(['owner', 'standby'])
+  expect(roleOf(b, [{ ...a, repo: 'O/R' }, b], now)).toBe('standby')
+  const tie = watch('c', 100)
+  expect([roleOf(a, [a, tie], now), roleOf(tie, [a, tie], now)]).toEqual(['owner', 'standby'])
+  // An owner whose lease ran out, or an entry with no lease (before 0.7.0), takes the PR from no live owner.
+  expect(roleOf(b, [{ ...a, leaseUntil: now - 1 }, b], now)).toBe('owner')
+  expect(roleOf(b, [{ ...a, leaseUntil: undefined }, b], now)).toBe('owner')
+
+  // A standby stays a standby while another session has an owner watch, alive or not: an ended owner goes through the claim.
+  const s = watch('s', 300, { standby: true })
+  expect(roleOf(s, [a, s], now)).toBe('standby')
+  expect(roleOf(s, [{ ...a, leaseUntil: now - 1 }, s], now)).toBe('standby')
+  // It does not go back to an owner that is first again: only the claim or a lost owner watch changes the owner.
+  expect(roleOf(a, [a, s], now)).toBe('owner')
+  // No owner watch left: the first live standby becomes the owner, and only that one.
+  const t = watch('t', 400, { standby: true })
+  expect([roleOf(s, [s, t], now), roleOf(t, [s, t], now)]).toEqual(['owner', 'standby'])
+  expect(roleOf(t, [{ ...s, leaseUntil: now - 1 }, t], now)).toBe('owner')
+  expect(roleOf(s, [s], now)).toBe('owner')
 })
 
 test('deployOf reads the newest run of each deploy workflow', () => {
@@ -135,6 +165,26 @@ test('red, pending or no CI holds', () => {
   ])
   expect(reasons(withPr({ statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'IN_PROGRESS' }] }))).toEqual(['CI is not green: test IN_PROGRESS'])
   expect(reasons(withPr({ statusCheckRollup: [] }))).toEqual(['no checks reported'])
+})
+
+test('the merge rule skips a cancelled run that a newer run of the same check replaced, as the verdict does', () => {
+  // The real case: two closure-record runs on one head commit. The concurrency rule of the workflow cancelled the first.
+  const cancelled = run('closure-record', 'CANCELLED', '2026-12-10T22:44:50Z')
+  const passed = run('closure-record', 'SUCCESS', '2026-12-10T22:44:55Z')
+  for (const statusCheckRollup of [[cancelled, passed, ok()], [passed, cancelled, ok()], [cancelled, run('closure-record', 'CANCELLED', '2026-12-10T22:44:52Z'), passed]]) {
+    expect(verdictOf({ state: 'OPEN', statusCheckRollup }).verdict).toBe('green')
+    expect(notGreenChecks(statusCheckRollup)).toEqual([])
+    expect(autoMergeDecision(withPr({ statusCheckRollup }))).toEqual({ merge: true, method: 'squash' })
+  }
+  // The newer run decides: in progress or failed holds, and the reason names only the newer run.
+  const running = run('closure-record', undefined, '2026-12-10T22:44:55Z', 'IN_PROGRESS')
+  expect(reasons(withPr({ statusCheckRollup: [cancelled, running] }))).toEqual(['CI is not green: closure-record IN_PROGRESS'])
+  expect(reasons(withPr({ statusCheckRollup: [cancelled, run('closure-record', 'FAILURE', '2026-12-10T22:44:55Z')] }))).toEqual(['CI is not green: closure-record FAILURE'])
+  // Nothing replaced it (no other run, a run of another check, or an older run): the cancelled run holds, and the verdict is red.
+  for (const statusCheckRollup of [[cancelled], [cancelled, ok()], [run('closure-record', 'SUCCESS', '2026-12-10T22:44:00Z'), cancelled]]) {
+    expect(verdictOf({ state: 'OPEN', statusCheckRollup }).verdict).toBe('red')
+    expect(reasons(withPr({ statusCheckRollup }))).toEqual(['CI is not green: closure-record CANCELLED'])
+  }
 })
 
 test('a conflict, a block or a branch behind holds: only CLEAN merges', () => {
