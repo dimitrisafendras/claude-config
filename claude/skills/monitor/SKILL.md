@@ -18,6 +18,7 @@ Answer "what is going on" in one table. Read only. Do not start, stop, merge or 
 
 ## Steps
 
+0. **Loops.** If `~/.claude/loop-status.sh` exists, run `bash ~/.claude/loop-status.sh` and show its screen first.
 1. **Sessions and agents.** If the `ops-board` mod is on, run `/ops-status`. Else call `mcp__ccd_session_mgmt__list_sessions` with `linked: true` and list each one: title, running or idle, PR, last activity.
 2. **PRs.** `gh search prs --author @me --state open --json number,title,repository,url,updatedAt --limit 50`. For each updated in the last 7 days: `gh pr view <n> -R <repo> --json statusCheckRollup,mergeable,reviewDecision`. Verdict: red, conflict, changes requested, pending, green.
 3. **Deploys in flight.** For each PR merged in the last 24 hours: `gh run list -R <repo> --commit <sha> --json name,status,conclusion,url`. Show the deploy run state.

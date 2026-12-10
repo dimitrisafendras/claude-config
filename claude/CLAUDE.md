@@ -50,6 +50,31 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 | A session is finished, or its worktree is merged | Archive the session. Remove the worktree |
 | A question has no answer at its deadline, and the step can be undone | Take the default |
 
+## What the mods enforce
+
+A mod in `mods/` can refuse a call, change a setting or start a turn on its own. Read its line before you call a tool broken. Never work around a refusal.
+
+| Mod | What it does to you | What to do instead |
+|---|---|---|
+| ci-watch | Refuses a CI wait loop (`gh pr checks --watch`, `gh run watch`, `sleep` with `gh`). Starts a turn when a PR goes red, conflicts or is green (3 fix tries) | Call `mcp__ci-watch__watch`. End the turn or do other work |
+| ops-board | Starts one check turn, then one restart turn, for a lane that is silent (20 minutes) or dead. Then it writes a decision record | Keep the ledger row current. Claim and update with `mcp__ops-board__lane` |
+| memory-governor | Refuses a new agent or a heavy Bash job when memory is low. Drops an automatic prompt at the daily cap of 60 turns | Start fewer lanes. Wait or free memory (`/memgov free`). The cap resets at local midnight |
+| repo-guard | Warns on an edit in a dirty main checkout, or on a branch over 20 commits behind. Refuses `git commit` on the default branch. Refuses a push of a `claude/` branch where the repo forbids it | Make a branch or worktree. Rebase. Rename the branch |
+| verify-gate | Runs the check after a turn that edits files. A failing check starts another turn (3 tries, then it stops) | Set the check first with `mcp__verify-gate__set`. Fix the code, not the check |
+| browser-keeper | Stops on a sign-in page. Adds a repair hint to a failed browser call. Tells you to stop after 3 equal failures | Ask me to sign in. Never type credentials |
+| skill-router | Adds one line that names the skill that matches my prompt | Load that skill with the Skill tool before you act |
+| ship | Refuses the default branch and files that look like secrets | `git switch -c <name>`. Move the secret out of the repo |
+| automodel | Sets the model and effort for each turn | Use `/model`. A model that I set stays |
+| fail-hints, session-relay, connect-doctor, context-keeper | Add one line: a repair hint, a message that was not delivered, an MCP server that needs a sign-in, the task state after a compaction | Read the line. Do not assume a message was read |
+| custom-themes, flow-view, status-pane, cheatsheet | Show a theme, a pane, a status line or a button row. They change no call | Nothing |
+
+## Memory
+
+- A memory holds facts of one project or one computer that the repository does not record.
+- A rule that changes your behavior in all projects is not a memory. Propose it as a line in `claude/CLAUDE.md` or in a skill, by pull request to this setup. Then delete the memory.
+- A memory that names a file, a script, a mod or a flag: check that it still exists before you act on it. If the memory is wrong, correct it or delete it.
+- The weekly routine `memory-review` reports stale and contradictory memories.
+
 ## Profile
 
 Rules of the active profile (company or personal) are in `~/.claude/profile.md`. `install.sh --profile <name or path>` writes it. Without a profile the file does not exist.
