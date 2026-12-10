@@ -210,7 +210,9 @@ test('parseCount and takeTurn: one count per local day, refused at the cap', () 
 })
 
 // On Windows the test engine turns /Users/test into E:\Users\test. The paths are kept the way a Linux path is written.
-const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
+// A Windows path loses its drive. On Linux the test engine puts such a path below the working folder
+// ('/work/C:/Users/x'): then everything up to the drive goes too.
+const norm = (path: string) => path.replace(/\\/g, '/').replace(/^(.*\/)?[A-Za-z]:(?=\/)/, '')
 // Git Bash of Git for Windows, without its drive letter (see norm).
 const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
 // On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
