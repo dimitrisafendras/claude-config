@@ -143,14 +143,16 @@ function world(on: On, opts: { now?: number; store?: Record<string, unknown> } =
       return done(`${argv[4]}\n`)
     }
     if (argv[0] !== 'gh') return done('', 1)
+    // The world has one PR: a lookup by branch or by number gives its state too.
+    const state = (w.gh.pr as { state?: string }).state ?? 'OPEN'
     let r: Gh
     if (w.gh.rateLimited) r = { exitCode: 1, stdout: '', stderr: 'HTTP 403: API rate limit exceeded' }
     else if (argv[1] === 'run' && argv[2] === 'list') r = ok(w.gh.runs)
     else if (argv[1] === 'repo' && argv[2] === 'view') r = w.repo ? ok(w.repo) : { exitCode: 1, stdout: '', stderr: 'no repo' }
     else if (argv[1] === 'api' && argv[2] === 'user') r = w.me ? { exitCode: 0, stdout: `${w.me}\n`, stderr: '' } : { exitCode: 1, stdout: '', stderr: 'no auth' }
     else if (argv.includes('-R')) r = ok(w.gh.pr)
-    else if (argv[3] === '--json' && argv[4]?.includes('headRefName')) r = ok({ number: 5, url: 'https://github.com/o/r/pull/5', headRefName: 'feat' })
-    else r = ok({ number: 5, url: 'https://github.com/o/r/pull/5' })
+    else if (argv[3] === '--json' && argv[4]?.includes('headRefName')) r = ok({ number: 5, url: 'https://github.com/o/r/pull/5', headRefName: 'feat', state })
+    else r = ok({ number: 5, url: 'https://github.com/o/r/pull/5', state })
     return { value: { ...r, isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('tool.call', () => w.bash as { result: unknown })
@@ -468,9 +470,9 @@ test('loop: the merge turn names the repo rule as final; a refused merge gets a 
 
 test('loop: a merge starts the deploy watch; success starts verify, its end starts close and cleanup', async ($, on) => {
   const w = world(on)
-  w.gh.pr = MERGED
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   expect(w.toasts).toContain('o/r#5 is merged; ci-watch watches its deploy')
   expect(w.prompts).toEqual([])
@@ -502,9 +504,9 @@ test('loop: a merge starts the deploy watch; success starts verify, its end star
 
 test('loop: a failed deploy is fix try N of 3 on a follow-up PR, which takes over the count', async ($, on) => {
   const w = world(on)
-  w.gh.pr = MERGED
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   w.gh.runs = deployRun('completed', 'failure')
   await check($, w)
@@ -514,6 +516,8 @@ test('loop: a failed deploy is fix try N of 3 on a follow-up PR, which takes ove
   expect(w.prompts[0]).toContain('gh run view 901 --log-failed -R o/r')
   expect(w.prompts[0]).toContain('follows "o/r#5"')
 
+  // The follow-up PR is open.
+  w.gh.pr = PENDING
   const r = await $.tool.call({ tool: 'mcp__ci-watch__watch', pr: 'o/r#6', auto_merge: true, follows: 'o/r#5' } as unknown as ToolCallArgs)
   expect(String(r.result)).toContain('It takes over the fix tries of o/r#5: 1 of 3 used.')
   const shown = await list($)
@@ -543,10 +547,10 @@ test('loop: a failed deploy after 3 fix tries writes a decision record', async (
 
 test('loop: no deploy run in 20 minutes goes straight to close and cleanup', async ($, on) => {
   const w = world(on)
-  w.gh.pr = MERGED
   w.gh.runs = [{ databaseId: 900, status: 'completed', conclusion: 'success', workflowName: 'tests' }]
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   await w.clock.advance(10 * 60_000)
   expect(w.prompts).toEqual([])
@@ -558,9 +562,9 @@ test('loop: no deploy run in 20 minutes goes straight to close and cleanup', asy
 
 test('loop off: a merged PR leaves the list, as before', { options: { loop: 'off' } }, async ($, on) => {
   const w = world(on)
-  w.gh.pr = MERGED
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   expect(w.toasts).toContain('o/r#5 is merged; ci-watch stopped watching it')
   expect(await list($)).toContain('0 PR(s) watched')
@@ -718,9 +722,9 @@ const T0 = new Date(2026, 11, 9, 10, 0).getTime()
 
 test('loop: the verify turn that starts and ends inside prompt.submit (the real order) leads to the close turn', async ($, on) => {
   const w = world(on)
-  w.gh.pr = MERGED
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   // The engine starts the turn before $.prompt.submit answers, so turn.start sees the store as it is then.
   w.onSubmit = async text => {
@@ -743,9 +747,9 @@ test('loop: the verify turn that starts and ends inside prompt.submit (the real 
 test('loop: a verify turn that does not end in 30 minutes starts the close turn, not verified, with one decision record', async ($, on) => {
   const w = world(on, { now: T0 })
   w.script = true
-  w.gh.pr = MERGED
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   w.gh.runs = deployRun('completed', 'success')
   await check($, w)
@@ -786,9 +790,9 @@ test('loop: a verify turn that does not end in 30 minutes starts the close turn,
 
 test('loop: a verify turn that did not start puts the phase back, and the next poll asks again', async ($, on) => {
   const w = world(on)
-  w.gh.pr = MERGED
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  w.gh.pr = MERGED
   await check($, w)
   w.gh.runs = deployRun('completed', 'success')
   w.drop = 'dropped by another mod'
@@ -813,6 +817,8 @@ const OLD = {
   verdict: 'red',
   signature: 'red:old',
   tries: 2,
+  // The working folder of the ended session: the folder of this test session.
+  cwd: '/repo',
 }
 const claimOf = (w: World, key: string) => (w.store.get(key) as { claimBy?: string } | undefined)?.claimBy
 
@@ -857,18 +863,237 @@ test('lease: when another session wrote its claim last, this session does not ad
   expect(w.events.some(x => x.event === 'adopted')).toBe(false)
 })
 
-test('lease: a session in another repo waits one more lease time before it adopts; the phase stays', async ($, on) => {
+test('lease: the repo does not count, the folder does: a session in the folder of the ended session adopts; the phase stays', async ($, on) => {
   const other = { ...OLD, repo: 'x/y', number: 3, url: 'https://github.com/x/y/pull/3', phase: 'handed', tries: 1 }
   const w = world(on, { now: T0, store: { 'watch/s0/x/y#3': other } })
   await $.session.start(START)
-  // The lease ran out 1 minute before the start: a session in o/r claims at 14 minutes after the start, not before.
-  await w.clock.advance(13.5 * 60_000)
-  expect(claimOf(w, 'watch/s0/x/y#3')).toBeUndefined()
-  await w.clock.advance(90_000)
   expect(claimOf(w, 'watch/s0/x/y#3')).toBe('s1')
   await w.clock.advance(90_000)
   expect(await list($)).toContain('x/y#3 merged, fix in a follow-up PR (fix try 1 of 3, adopted from an ended session)')
   expect(w.prompts).toEqual([])
+})
+
+// ---------- 0.8.0: one owner for each PR, a reason to adopt, no watch of a PR that is not open ----------
+
+/** One run of a check, as `gh pr view` gives it. */
+const runOf = (name: string, conclusion: string, startedAt: string) => ({ __typename: 'CheckRun', name, workflowName: name, status: 'COMPLETED', conclusion, startedAt })
+
+test('autoMerge: a cancelled run that a newer run of the same check replaced does not hold the merge', async ($, on) => {
+  // The real case: two closure-record runs on one head commit. The concurrency rule of the workflow cancelled the first.
+  const w = world(on)
+  w.gh.pr = {
+    ...GREEN,
+    statusCheckRollup: [
+      runOf('closure-record', 'CANCELLED', '2026-12-10T22:44:50Z'),
+      runOf('closure-record', 'SUCCESS', '2026-12-10T22:44:55Z'),
+      runOf('test', 'SUCCESS', '2026-12-10T22:40:00Z'),
+    ],
+  }
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  expect(w.toasts).toEqual(['o/r#5 is green: ci-watch merges it (--squash)'])
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('ci-watch: o/r#5 is green and clean, and every auto-merge condition holds')
+  expect(w.events.some(x => x.event === 'hold')).toBe(false)
+})
+
+/** The watch of another session that is alive. Its lease runs out 10 minutes after T0, because that session polls no more. */
+const LIVE = { ...OLD, cwd: '/repo/.worktrees/lane-a', leaseUntil: T0 + 10 * 60_000 }
+/** The polls of a PR (not the state lookup of an add). */
+const polls = (w: World) => w.gh.calls.filter(c => c[0] === 'gh' && c[1] === 'pr' && c.some(a => a.includes('statusCheckRollup')))
+
+test('lease: a session of the same repo in another folder, with no watch of the PR, does not adopt it', async ($, on) => {
+  // The real case: the lane of another ticket adopted the PR of an ended lane, and got its merge, verify and close turns.
+  // An entry from 0.7.1 has no folder: only a session that watches its PR takes it.
+  const w = world(on, {
+    now: T0,
+    store: { 'watch/s0/o/r#5': { ...OLD, cwd: '/repo/.worktrees/lane-a' }, 'watch/s0/o/r#8': { ...OLD, number: 8, cwd: undefined } },
+  })
+  w.gh.pr = redRun(778)
+  await $.session.start(START)
+  await w.clock.advance(45 * 60_000)
+  expect(claimOf(w, 'watch/s0/o/r#5')).toBeUndefined()
+  expect(claimOf(w, 'watch/s0/o/r#8')).toBeUndefined()
+  expect(w.store.has('watch/s0/o/r#5')).toBe(true)
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.prompts).toEqual([])
+  expect(w.events).toEqual([])
+})
+
+test('lease: an ended watch of a PR that another live session owns is not adopted; it only goes', async ($, on) => {
+  // Two owner watches of one PR from before 0.8.0: the session of the one ended, the session of the other is alive.
+  const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': OLD, 'watch/s2/o/r#5': { ...LIVE, sessionId: 's2' } } })
+  await $.session.start(START)
+  await w.clock.advance(3 * 60_000)
+  expect(w.store.has('watch/s0/o/r#5')).toBe(false)
+  expect(w.store.has('watch/s2/o/r#5')).toBe(true)
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.events).toEqual([])
+})
+
+test('one owner: a PR that another session watches gets no poll and no turn here; when that session ends, the standby takes the watch', async ($, on) => {
+  // The real case: two sessions watched one PR, and the same hold, verify and close turns started in the two.
+  const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': LIVE } })
+  w.gh.pr = redRun(778)
+  await $.session.start(START)
+  const r = await $.tool.call({ tool: 'mcp__ci-watch__watch', pr: 'o/r#5', auto_merge: true } as unknown as ToolCallArgs)
+  expect(String(r.result)).toContain('ci-watch now watches o/r#5 as a standby: another session watches this PR and gets its turns.')
+  expect(w.events.at(-1)?.event).toBe('watch-added')
+  expect(w.events.at(-1)?.detail).toEqual({ standby: true, owner: 's0' })
+  await check($, w)
+  await w.clock.advance(5 * 60_000)
+  expect(w.prompts).toEqual([])
+  expect(w.toasts).toEqual([])
+  expect(polls(w).length).toBe(0)
+  expect(await list($)).toContain('o/r#5 standby: another session has its turns (auto-merge on)')
+  expect(w.statuses.at(-1)).toBe(undefined)
+  // A CI wait loop gets the same answer: no second owner.
+  const denied = await $.tool.call({ tool: 'Bash', command: 'gh pr checks 5 -R o/r --watch' })
+  expect(denied.deny).toContain('ci-watch watches o/r#5 as a standby')
+
+  // The owner session ended: its lease runs out. The standby claims the watch, and one poll later takes it with its state.
+  await w.clock.advance(8 * 60_000)
+  expect(w.store.get('watch/s0/o/r#5')).toBeUndefined()
+  expect(await list($)).toContain('o/r#5 red (fix try 3 of 3, auto-merge on, adopted from an ended session)')
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('This is fix try 3 of 3 for o/r#5.')
+  expect(w.events.filter(x => x.event === 'adopted').length).toBe(1)
+})
+
+test('one owner: of two live watches of one PR, the one added later makes itself a standby before it polls', async ($, on) => {
+  // Two watches of one PR from before 0.8.0, or two adds at the same moment.
+  // The two sessions saw the merge: each one waits for the deploy run.
+  const of = (sessionId: string, number: number, addedAt: number) => ({
+    sessionId,
+    repo: 'o/r',
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    title: '[SN-12] Fix it',
+    addedAt,
+    leaseUntil: T0 + 10 * 60_000,
+    verdict: 'merged',
+    phase: 'deploy',
+    sha: 'abc1234def567',
+    mergedAt: T0 - 30_000,
+  })
+  const w = world(on, {
+    now: T0,
+    store: {
+      'watch/s0/o/r#5': of('s0', 5, T0 - 3600_000),
+      'watch/s1/o/r#5': of('s1', 5, T0 - 60_000),
+      'watch/s0/o/r#6': of('s0', 6, T0 - 60_000),
+      'watch/s1/o/r#6': of('s1', 6, T0 - 3600_000),
+    },
+  })
+  w.gh.pr = MERGED
+  w.gh.runs = deployRun('completed', 'success')
+  await $.session.start(START)
+  await check($, w)
+  await check($, w)
+  // Only the PR that this session owns gets its verify turn.
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('ci-watch: verify o/r#6 on staging.')
+  const shown = await list($)
+  expect(shown).toContain('o/r#5 standby: another session has its turns')
+  expect(shown).toContain('o/r#6 merged, verify turn')
+  expect(w.events.map(x => [x.event, x.pr, x.detail])).toEqual([
+    ['watch-standby', 5, { owner: 's0' }],
+    ['verify-asked', 6, { run: 901, sha: 'abc1234def567' }],
+  ])
+
+  // The owner of o/r#5 did its verify and close turns, and its watch is gone. The standby kept no deploy state,
+  // so it sees a PR that is already merged, and starts no second verify turn.
+  w.store.delete('watch/s0/o/r#5')
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(await list($)).not.toContain('o/r#5')
+  expect(w.events.slice(2).map(x => [x.event, x.pr])).toEqual([['watch-owner', 5], ['watch-dropped', 5]])
+})
+
+test('one owner: when the owner did the loop and its watch is gone, the standby sees the merged PR for the first time and starts no turn', async ($, on) => {
+  // The real case: the verify and close turns of one merged PR started in two sessions.
+  const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': LIVE } })
+  await $.session.start(START)
+  const added = await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  expect(added.text).toBe('ci-watch: now watching o/r#5 as a standby: another session watches this PR and gets its turns.')
+  await check($, w)
+  // The owner session did the merge, the verify and the close turn, and removed its watch.
+  w.store.delete('watch/s0/o/r#5')
+  w.gh.pr = MERGED
+  w.gh.runs = deployRun('completed', 'success')
+  await check($, w)
+  await w.clock.advance(40 * 60_000)
+  expect(w.prompts).toEqual([])
+  expect(w.toasts).toEqual(['o/r#5 is already merged; ci-watch does not watch it'])
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.events.map(x => x.event)).toEqual(['watch-added', 'watch-owner', 'watch-dropped'])
+  expect(w.gh.calls.some(c => c[1] === 'run' && c[2] === 'list')).toBe(false)
+})
+
+test('one owner: a standby whose owner removed the watch of an open PR goes on as the owner', async ($, on) => {
+  const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': LIVE } })
+  w.gh.pr = redRun(778)
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  await check($, w)
+  expect(w.prompts).toEqual([])
+  w.store.delete('watch/s0/o/r#5')
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('This is fix try 1 of 3 for o/r#5.')
+  expect(await list($)).toContain('o/r#5 red (fix try 1 of 3)')
+})
+
+test('a CI wait command on a branch whose PR is merged or closed adds no watch and names no PR; the command runs', async ($, on) => {
+  // The real case: `gh run watch` in a worktree whose branch was the head of a PR that merged two days before.
+  // ci-watch added a watch, then started a verify turn for the old deploy run, then a close turn.
+  const w = world(on)
+  w.gh.pr = MERGED
+  w.gh.runs = deployRun('completed', 'success')
+  await $.session.start(START)
+  const commands = ['gh run watch 48161561231', 'while true; do gh pr checks 5 -R o/r; sleep 30; done', 'sleep 60; gh pr view 5 --json state', 'cd ~/code/r && git push -u origin HEAD']
+  for (const command of commands) {
+    const ran = await $.tool.call({ tool: 'Bash', command })
+    expect(ran.deny).toBeUndefined()
+    expect(JSON.stringify(ran)).not.toContain('o/r#5')
+  }
+  w.gh.pr = { ...GREEN, state: 'CLOSED' }
+  expect((await $.tool.call({ tool: 'Bash', command: 'gh run watch 48161561231' })).deny).toBeUndefined()
+  await check($, w)
+  await w.clock.advance(40 * 60_000)
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.prompts).toEqual([])
+  expect(w.toasts).toEqual([])
+  expect(w.events).toEqual([])
+})
+
+test('a PR that is merged or closed is not added; a PR that ci-watch sees merged at its first poll gets no deploy watch and no turn', async ($, on) => {
+  const w = world(on)
+  w.gh.pr = MERGED
+  w.gh.runs = deployRun('completed', 'success')
+  await $.session.start(START)
+  const no = 'ci-watch: o/r#5 is merged; ci-watch watches only an open PR.'
+  for (const args of ['add o/r#5', 'add https://github.com/o/r/pull/5', 'add 5', 'auto-merge 5 on']) {
+    expect((await $.command.run({ command: 'ci-watch', args, ...RUN })).text).toBe(no)
+  }
+  const tool = await $.tool.call({ tool: 'mcp__ci-watch__watch', pr: 'o/r#5', auto_merge: true } as unknown as ToolCallArgs)
+  expect(String(tool.result)).toBe(no)
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.events).toEqual([])
+
+  // gh does not say the state at the add (a rate limit): the watch is added, and the first poll sees the merged PR.
+  w.gh.rateLimited = true
+  const added = await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  expect(added.text).toContain('now watching o/r#5')
+  w.gh.rateLimited = false
+  await check($, w)
+  await w.clock.advance(40 * 60_000)
+  expect(w.prompts).toEqual([])
+  expect(w.toasts).toEqual(['o/r#5 is already merged; ci-watch does not watch it'])
+  expect(await list($)).toContain('0 PR(s) watched')
+  expect(w.events.map(x => [x.event, x.detail])).toEqual([['watch-added', {}], ['watch-dropped', { state: 'merged' }]])
+  expect(w.gh.calls.some(c => c[1] === 'run' && c[2] === 'list')).toBe(false)
 })
 
 test('flakyChecks: only known flaky checks red: one rerun for each head commit, no turn, no fix try', { options: { flakyChecks: 'o/r: te*; x/y: lint' } }, async ($, on) => {
