@@ -13,8 +13,8 @@ function engine(on: On, budget: { line: string; exitCode: number }, env: Record<
   mock.store(on)
   mock.env(on, env)
   on('fs.exists', (_, e) => {
-    asked.push(norm(e.path))
-    return { value: gitBash && norm(e.path) === GIT_BASH_PATH }
+    asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    return { value: gitBash && isGitBash(e.path) }
   })
   on('process.run', (_, e) => {
     runs.push([...e.argv])
@@ -213,6 +213,8 @@ test('parseCount and takeTurn: one count per local day, refused at the cap', () 
 const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
 // Git Bash of Git for Windows, without its drive letter (see norm).
 const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
 
 // A world with a file system: the counter file, its lock folder and mv. Every file command comes through `bash -c`.
 function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boolean; env?: Record<string, string>; gitBash?: boolean } = {}) {
@@ -245,7 +247,7 @@ function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boo
     }
     return { value: { exitCode: 0, stdout: ROOM.line + '\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  on('fs.exists', (_, e) => ({ value: files.has(norm(e.path)) || (opts.gitBash === true && norm(e.path) === GIT_BASH_PATH) }))
+  on('fs.exists', (_, e) => ({ value: files.has(norm(e.path)) || (opts.gitBash === true && isGitBash(e.path)) }))
   on('fs.read', (_, e) => ({ value: files.get(norm(e.path)) ?? '' }) as never)
   on('fs.write', (_, e) => {
     files.set(norm(e.path), e.text)

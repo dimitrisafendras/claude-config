@@ -12,6 +12,8 @@ type World = { prompts: string[]; runs: string[][]; exit: { code: number; out: s
 
 // Git Bash of Git for Windows. The test engine can give the path with `\` and a drive letter; this compares without them.
 const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
 const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
 
 function world(on: On, opts: { env?: Record<string, string>; gitBash?: boolean } = {}): World {
@@ -19,8 +21,8 @@ function world(on: On, opts: { env?: Record<string, string>; gitBash?: boolean }
   mock.store(on)
   mock.env(on, opts.env ?? { HOME: '/home/me' })
   on('fs.exists', (_, e) => {
-    w.asked.push(norm(e.path))
-    return { value: opts.gitBash === true && norm(e.path) === GIT_BASH_PATH }
+    w.asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    return { value: opts.gitBash === true && isGitBash(e.path) }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))

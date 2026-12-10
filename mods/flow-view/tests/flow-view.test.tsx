@@ -585,6 +585,8 @@ test('the Steps tab shows a ticket that a lane holds and the plan does not show'
 
 // Git Bash of Git for Windows. The test engine can give the path with `\` and a drive letter; this compares without them.
 const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
 const norm = (path: string) => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
 
 /** Reads the claims once and gives the argv of `claims.sh list` and the paths that fs.exists was asked for. */
@@ -594,8 +596,8 @@ function claimsWorld(on: On, env: Record<string, string>, gitBash: boolean) {
   const runs: string[][] = []
   const asked: string[] = []
   on('fs.exists', (_, e) => {
-    asked.push(norm(e.path))
-    return { value: gitBash && norm(e.path) === GIT_BASH_PATH }
+    asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    return { value: gitBash && isGitBash(e.path) }
   })
   on('process.run', (_, e) => {
     runs.push([...e.argv])

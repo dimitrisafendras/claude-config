@@ -114,6 +114,8 @@ type ClaimAnswer = { code: number; out: string }
 
 // Git Bash of Git for Windows, without its drive letter (see norm).
 const GIT_BASH_PATH = '/Program Files/Git/bin/bash.exe'
+// On Linux the test engine gives the path below the working folder, not as a drive path: compare the end of the path.
+const isGitBash = (path: string) => path.replace(/\\/g, '/').endsWith(GIT_BASH_PATH)
 
 type Opts = { coordinator?: string; off?: boolean; noLedger?: boolean; claims?: (sub: string) => ClaimAnswer; env?: Record<string, string>; gitBash?: boolean }
 
@@ -156,8 +158,8 @@ function world(on: On, opts: Opts = {}) {
   })
   const asked: string[] = []
   on('fs.exists', (_, e) => {
-    asked.push(norm(e.path))
-    if (norm(e.path) === GIT_BASH_PATH) return { value: opts.gitBash === true }
+    asked.push(isGitBash(e.path) ? GIT_BASH_PATH : norm(e.path))
+    if (isGitBash(e.path)) return { value: opts.gitBash === true }
     return { value: norm(e.path) === `${HOME}/.claude/paralel` || files.has(norm(e.path)) || (opts.off === true && norm(e.path) === `${HOME}/.claude/autonomy.off`) }
   })
   on('fs.list', () => ({ value: [{ name: 'web-2026-11-25.json', kind: 'file', size: 1, mtimeMs: NOW, isLink: false }, { name: 'old-2026-11-01.json', kind: 'file', size: 1, mtimeMs: NOW, isLink: false }] }))
