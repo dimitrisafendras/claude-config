@@ -70,7 +70,7 @@ let isCounterWarned = false
 // The day for which the cap record was written (the record has the day in its id, so a second write only replaces it).
 let capDay: string | undefined
 
-export const DAY_CAP = 60
+export const DAY_CAP = 200
 const TURNS_FILE = '.claude/autonomy/turns.json'
 const LOCK_STALE_MS = 30_000
 
