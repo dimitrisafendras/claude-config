@@ -70,7 +70,6 @@ A lane that meets a case of "Stop and ask" (`~/.claude/CLAUDE.md`, "Stop or deci
 - `id`: a unique string. `ticket`: the ticket id or `null`. `options`: two strings. `default`: one of the options. `deadline`: an ISO time. `reversible`: true or false.
 - A reversible record takes its `default` at the `deadline`. An irreversible one never does: it waits for a person.
 - Write a production release, a message to other people, money, secrets, sign-ins and destructive data actions as irreversible. Never take them by default.
-- The flow-view mod shows open records in its Decisions card.
 
 ## `/paralel status`
 

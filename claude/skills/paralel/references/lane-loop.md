@@ -62,7 +62,7 @@ The automatic staging verify tests the steps of the test plan. It does not tell 
 
 Each lane writes the `next` field of its ticket row at every stage change: up to 90 characters, what the system does next and when. Examples: "CI running, fix try 1 of 3 if red", "merge on green", "staging verify after deploy". At `needs-you`, `next` names the decision: "waits for a decision, default at <time>". At `done`, `next` is empty.
 
-The Steps tab of the `flow-view` pane puts each ticket on a way of 10 steps (plan, dispatch, environment, work, review, CI, merge, deploy, verify, close). It finds the step from the ticket row: the state, the session, the branch, the PR and the words of `next`. So write these words:
+Each ticket sits on a way of 10 steps (plan, dispatch, environment, work, review, CI, merge, deploy, verify, close). It finds the step from the ticket row: the state, the session, the branch, the PR and the words of `next`. So write these words:
 
 | Stage of the lane | State of the row | `next` must contain |
 |---|---|---|
