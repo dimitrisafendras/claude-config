@@ -18,7 +18,7 @@ A loop that cannot go on writes one record and ends `needs-you`:
 {"id": "d-0001", "ticket": "SN-123", "question": "...", "options": ["a", "b"], "default": "b", "deadline": "2026-11-26T09:00:00Z", "reversible": true}
 ```
 
-A reversible record takes its `default` at the `deadline`. An irreversible one never does. The `flow-view` mod shows open records in its Decisions card. A ticket row can carry `next` (up to 90 characters): what the system does next and when.
+A reversible record takes its `default` at the `deadline`. An irreversible one never does. A ticket row can carry `next` (up to 90 characters): what the system does next and when.
 
 There is one writer: `bash ~/.claude/decisions.sh add ...`. Loops, routines and mods call it; none writes `decisions.json` by hand. `daily-digest` reads the records (`list`), takes the default of each reversible record past its deadline (`due`, then `resolve`; the record stays in the file) and is the only routine that sends a push notification.
 

@@ -66,7 +66,7 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 | ship | Refuses the default branch and files that look like secrets | `git switch -c <name>`. Move the secret out of the repo |
 | automodel | Sets the model and effort for each turn | Use `/model`. A model that I set stays |
 | fail-hints, session-relay, connect-doctor, context-keeper | Add one line: a repair hint, a message that was not delivered, an MCP server that needs a sign-in, the task state after a compaction | Read the line. Do not assume a message was read |
-| custom-themes, flow-view, status-pane, cheatsheet | Show a theme, a pane, a status line or a button row. They change no call | Nothing |
+| custom-themes, status-pane, cheatsheet | Show a theme, a pane, a status line or a button row. They change no call | Nothing |
 
 ## Memory
 

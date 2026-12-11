@@ -50,7 +50,7 @@ const board = atom({ plugin: 'ops-board', key: 'board' } as const, EMPTY, { shap
 type $T = EngineInterface
 
 // ---------- bash ----------
-// bashOf has one copy in each of ci-watch, flow-view, memory-governor, ops-board and verify-gate, because a mod
+// bashOf has one copy in each of ci-watch, memory-governor, ops-board and verify-gate, because a mod
 // cannot import from another mod. The copies are the same: change all of them together.
 let bashBin: string | undefined
 
