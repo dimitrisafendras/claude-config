@@ -102,7 +102,7 @@ Only plugins from `claude-plugins-official`. A plugin that must stay off is `fal
 
 ## Mods
 
-`mods/` holds seventeen function-hook mods. `.claude-plugin/marketplace.json` lists them, so this repo is a local marketplace.
+`mods/` holds sixteen function-hook mods. `.claude-plugin/marketplace.json` lists them, so this repo is a local marketplace.
 A plain `./install.sh` does not install them. `./install.sh --mods` does. Each mod has tests: `claude plugin test mods/<name>`.
 `bash tests/mods.sh` runs `claude plugin validate --strict` and `claude plugin test` on each mod, and CI runs it too. Each `plugin.json` states the lowest Claude Code version that the mod needs in `engines["claude-code"]`.
 
