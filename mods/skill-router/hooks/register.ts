@@ -198,7 +198,7 @@ async function choose($: $, text: string, all: SkillEntry[]): Promise<{ pick?: P
     const list = candidates.map(c => `- ${c.name}: ${c.summary}`).join('\n')
     const body = `Pick the skill that fits this request best, or none.\nSkills:\n${list}\n\nRequest:\n${text.slice(0, 1500)}`
     const labels = [...candidates.map(c => c.name), 'none']
-    const got = await withTimeout($, $.model.classify(body, labels, { model: 'haiku' }), CLASSIFY_TIMEOUT_MS)
+    const got = await withTimeout($, $.model.classify(body, labels, { model: 'sonnet' }), CLASSIFY_TIMEOUT_MS)
     label = got === undefined ? 'none' : got.trim()
     if (got !== undefined) {
       if (mem.cache.size >= CACHE_LIMIT) mem.cache.delete(mem.cache.keys().next().value as string)

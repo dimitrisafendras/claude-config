@@ -109,7 +109,7 @@ test('a subagent with no model gets one from its class; an explicit model stays'
     fork: false,
   }
   const a = await $.agent.spawn(spawn)
-  expect(a.model).toBe('haiku')
+  expect(a.model).toBe('sonnet')
   const b = await $.agent.spawn({ ...spawn, model: 'opus' })
   expect(b.model).toBe('opus')
 })
@@ -139,7 +139,7 @@ test('rules place a clear prompt with no model call', async ($, on) => {
   expect(label.calls ?? 0).toBe(0)
   expect(steps[0]).toMatchObject({ model: 'claude-sonnet-4-6', effort: 'low' })
   const out = await $.command.run({ ...CMD, command: 'automodel', args: 'status' })
-  expect(out.text).toMatch(/1 by rules \(0 tokens\), 0 by a haiku call, 0 kept/)
+  expect(out.text).toMatch(/1 by rules \(0 tokens\), 0 by a model call, 0 kept/)
 })
 
 test('ruleClass: the rules and their limits', () => {
@@ -154,7 +154,7 @@ test('ruleClass: the rules and their limits', () => {
   expect(ruleClass('hmm what about the other thing')).toBeUndefined()
 })
 
-test('an unsure prompt in a short conversation asks haiku once', async ($, on) => {
+test('an unsure prompt in a short conversation asks the model once', async ($, on) => {
   const label: { value: string; calls?: number } = { value: 'implement' }
   const { steps } = engine(on, label)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -164,7 +164,7 @@ test('an unsure prompt in a short conversation asks haiku once', async ($, on) =
   expect(label.calls).toBe(1)
   expect(steps[0]).toMatchObject({ effort: 'medium' })
   const out = await $.command.run({ ...CMD, command: 'automodel', args: 'status' })
-  expect(out.text).toMatch(/0 by rules \(0 tokens\), 1 by a haiku call, 0 kept/)
+  expect(out.text).toMatch(/0 by rules \(0 tokens\), 1 by a model call, 0 kept/)
 })
 
 test('an unsure prompt in a long conversation makes no call and keeps the class', async ($, on) => {
@@ -181,7 +181,7 @@ test('an unsure prompt in a long conversation makes no call and keeps the class'
   // The previous class (debug) is kept, so the effort is the debug effort.
   expect(steps[1]).toMatchObject({ effort: 'high' })
   const out = await $.command.run({ ...CMD, command: 'automodel', args: 'status' })
-  expect(out.text).toMatch(/1 by rules \(0 tokens\), 0 by a haiku call, 1 kept/)
+  expect(out.text).toMatch(/1 by rules \(0 tokens\), 0 by a model call, 1 kept/)
 })
 
 test('a slash command is left alone', async ($, on) => {
@@ -195,7 +195,7 @@ test('a slash command is left alone', async ($, on) => {
   expect(steps[0]).toMatchObject({ model: 'claude-sonnet-4-6', effort: 'medium' })
 })
 
-test('a subagent prompt is placed by a haiku call, not by the rules', async ($, on) => {
+test('a subagent prompt is placed by a model call, not by the rules', async ($, on) => {
   // The brief names an error and a design in passing: the rules would send it to opus.
   const label: { value: string; calls?: number } = { value: 'mechanical' }
   engine(on, label)
@@ -210,7 +210,7 @@ test('a subagent prompt is placed by a haiku call, not by the rules', async ($, 
     background: false,
     fork: false,
   })
-  expect(a.model).toBe('haiku')
+  expect(a.model).toBe('sonnet')
   expect(label.calls).toBe(1)
 })
 
@@ -314,7 +314,7 @@ test('a workflow agent gets its model by the same rules as a subagent', async ($
   const wf = { ...SPAWN, tool_use_id: 'tu-wf', workflow: { runId: 'wf_abc123', agentIndex: 1 } }
   const a = await $.agent.spawn(wf)
   expect(a.model).toBe('sonnet')
-  // A model that the script gave stays, with no haiku call.
+  // A model that the script gave stays, with no model call.
   const b = await $.agent.spawn({ ...wf, model: 'opus', workflow: { runId: 'wf_abc123', agentIndex: 2 } })
   expect(b.model).toBe('opus')
   expect(label.calls).toBe(1)
@@ -344,7 +344,7 @@ test('a subagent the mod sized runs each step on the effort of its class', async
   ])
 })
 
-test('subagent effort is left alone: explicit model, explicit effort, haiku, and off', async ($, on) => {
+test('subagent effort is left alone: explicit model, explicit effort, mechanical, and off', async ($, on) => {
   const label = { value: 'debug' }
   const { steps } = engine(on, label)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -356,11 +356,11 @@ test('subagent effort is left alone: explicit model, explicit effort, haiku, and
   const b = await $.agent.spawn({ ...SPAWN, tool_use_id: 'tu2' })
   expect(b.model).toBe('opus')
   await drain($.turn.step({ ...agentStep('a2', 0, 'claude-opus-4-7'), effort: 'low' as const }))
-  // a3: a mechanical task goes to haiku, which takes no effort.
+  // a3: a mechanical task goes to sonnet at low effort.
   label.value = 'mechanical'
   const c = await $.agent.spawn({ ...SPAWN, tool_use_id: 'tu3' })
-  expect(c.model).toBe('haiku')
-  await drain($.turn.step(agentStep('a3', 0, 'claude-haiku-4-5')))
+  expect(c.model).toBe('sonnet')
+  await drain($.turn.step(agentStep('a3', 0, 'claude-sonnet-4-6')))
   // a4: sized, then /automodel off.
   label.value = 'debug'
   await $.agent.spawn({ ...SPAWN, tool_use_id: 'tu4' })
@@ -370,7 +370,7 @@ test('subagent effort is left alone: explicit model, explicit effort, haiku, and
   expect(steps.map(s => [s.agentId, s.effort])).toEqual([
     ['a1', 'medium'],
     ['a2', 'low'],
-    ['a3', 'medium'],
+    ['a3', 'low'],
     ['a4', 'medium'],
   ])
 })
@@ -380,7 +380,7 @@ test('/automodel map sets the model and the effort of a subagent class', async (
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const set = await $.command.run({ ...CMD, command: 'automodel', args: 'map agent.debug=sonnet/xhigh agent.implement=/high' })
   expect(set.text).toMatch(/agent\.debug=sonnet\/xhigh, agent\.implement=sonnet\/high/)
-  expect(set.text).toMatch(/mechanical .* agent haiku\/-/)
+  expect(set.text).toMatch(/mechanical .* agent sonnet\/low/)
   const a = await $.agent.spawn(SPAWN)
   expect(a.model).toBe('sonnet')
   await drain($.turn.step(agentStep('a1', 0, 'claude-sonnet-4-6')))

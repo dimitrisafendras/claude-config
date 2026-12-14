@@ -200,7 +200,7 @@ async function ship($: $T, opts: ShipOptions): Promise<string> {
       const subjects = (await git(['log', '-10', '--format=%s'])).stdout.trim()
       const cut = diff.length > DIFF_CAP ? `${diff.slice(0, DIFF_CAP)}\n[diff cut at ${DIFF_CAP} characters]` : diff
       const answer = await $.model.complete({
-        model: 'haiku',
+        model: 'sonnet',
         maxTokens: 400,
         timeoutMs: 60_000,
         system: 'You write git commit messages. Output only the message: no code fences, no quotes, no trailers.',
@@ -281,7 +281,7 @@ async function ship($: $T, opts: ShipOptions): Promise<string> {
       const commits = (await git(['log', '--format=%s%n%b', `origin/${defaultBranch}..HEAD`])).stdout.slice(0, 4000)
       const stat = (await git(['diff', '--stat', `origin/${defaultBranch}...HEAD`])).stdout.slice(0, 4000)
       const answer = await $.model.complete({
-        model: 'haiku',
+        model: 'sonnet',
         maxTokens: 600,
         timeoutMs: 60_000,
         system: 'You write GitHub pull request titles and descriptions. Follow the output format exactly.',
