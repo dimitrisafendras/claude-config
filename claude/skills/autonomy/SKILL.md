@@ -46,5 +46,5 @@ A manual run ignores the schedule, not the kill switch and not the limits.
 
 ## Next
 
-- A decision is open → answer it in the Decisions card of `flow-view`, or in the ticket.
+- A decision is open → answer it with `decisions.sh resolve`, or in the ticket.
 - Loops look wrong → `/setup-audit`.

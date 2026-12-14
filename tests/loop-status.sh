@@ -46,7 +46,8 @@ HOME="$H2" bash "$ROOT/claude/scripts/events.sh" add ci-watch merged --repo o/r 
 cat >"$D/paralel/o-r-2026-01-01.json" <<EOF
 {"repo":"o/r","updated":"$(iso $((NOW - 7200)))","lanes":[
  {"lane":"A","items":["T-1"],"state":"running","pr":580,"lastReport":"$(iso $((NOW - 600)))"},
- {"lane":"B","items":["T-2"],"state":"blocked","pr":null,"lastReport":"$(iso $((NOW - 90000)))"}]}
+ {"lane":"B","items":["T-2"],"state":"blocked","pr":null,"lastReport":"$(iso $((NOW - 90000)))"},
+ {"lane":"C","items":["T-3"],"state":"review","pr":581,"lastReport":"$(iso $((NOW - 7200)) | sed 's/Z$/.375Z/')"}]}
 EOF
 out=$(run bash "$S" 2>&1); rc=$?
 chk "records exit" "$rc" 0
@@ -58,6 +59,7 @@ has "decision line" "$out" "d1"
 has "claim count" "$out" "count: 1"
 has "lane A" "$out" "A  T-1  running  PR #580  updated 10m ago"
 has "lane B" "$out" "B  T-2  blocked  PR -  updated 1d ago"
+has "lane C, a time with milliseconds" "$out" "C  T-3  review  PR #581  updated 2h ago"
 has "event report" "$out" "merged"
 has "routine stamp" "$out" "sweep"
 case "$out" in *"sweep                    never"*) echo "FAIL: sweep shows never after a stamp"; fail=1 ;; esac

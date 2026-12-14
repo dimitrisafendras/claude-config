@@ -1,5 +1,5 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
-import { autoMergeDecision, isSuperseded, type MergePr, type Method } from './merge-rules.js'
+import { autoMergeDecision, isRuleBlockOnly, isSuperseded, type MergePr, type Method } from './merge-rules.js'
 
 // ci-watch: keeps a watch list of pull requests in $.store, polls each one
 // with `gh pr view` on a $.clock timer, and starts a turn ($.prompt.submit)
@@ -75,7 +75,11 @@ import { autoMergeDecision, isSuperseded, type MergePr, type Method } from './me
 // allows a merge method (`gh repo view`; squash first). All hold: a turn runs the
 // `merge-when-green` steps (read the repo's CLAUDE.md and AGENTS.md for a merge rule that needs a
 // person, then squash and delete the branch). One fails: no merge, and a toast and the status
-// line say why (a PR with auto-merge asked for on it gets a turn that says why too). With false,
+// line say why (a PR with auto-merge asked for on it gets a turn that says why too). When only a
+// branch rule of the repo blocks the merge (mergeStateStatus BLOCKED, for example a required
+// review), ci-watch still does not merge: one turn for each head commit applies the merge rule of
+// the repo's own CLAUDE.md and AGENTS.md, or holds when they have none. A hold that did not change
+// (same head commit, same reasons) says nothing a second time. With false,
 // only a PR with auto-merge asked for (`/ci-watch auto-merge <pr> on`, the tool's `auto_merge`)
 // is a candidate, under the same check. `/ci-watch auto-merge <pr> off` keeps one PR out.
 // The permission check of the real `gh pr merge` call is not answered here: it is the person's own
@@ -203,6 +207,8 @@ type Entry = {
   standby?: boolean
   /** True: gh said that the PR was open when the watch was added. Only a PR that ci-watch saw open gets the deploy watch. */
   sawOpen?: boolean
+  /** The head commit and the reasons of the last hold that ci-watch reported. The same hold is reported one time. */
+  heldFor?: string
 }
 
 /** What the owner rule reads of a watch entry. */
@@ -1095,6 +1101,24 @@ export function holdText(e: Pick<Entry, 'repo' | 'number' | 'title'>, reasons: r
   return needs === undefined ? head : head + needs
 }
 
+/**
+ * The turn for a green PR that only a branch rule of the repository blocks (mergeStateStatus BLOCKED). ci-watch
+ * does not merge it. The repository's own files decide: the model applies their merge rule, or holds.
+ */
+export function ruleText(e: Pick<Entry, 'repo' | 'number' | 'title'>, needs?: string): string {
+  const head =
+    `ci-watch: ${label(e)} is green (your PR, not a draft, all checks passed, no conflict, no requested changes),` +
+    ` but mergeStateStatus is BLOCKED: a branch rule of ${e.repo} (for example a required review) holds the merge, so ci-watch does not merge it.` +
+    ` The repository's own files decide. Do these steps now, with no question to the user:` +
+    ` 1. Read the PR once with \`gh pr view ${e.number} -R ${e.repo} --json headRefOid,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup\`; if it is no longer green, stop and say why.` +
+    ` 2. Read the repo's CLAUDE.md and AGENTS.md for the merge rule of a pull request that you deliver.` +
+    ` 3. If those files permit you to merge a PR in this state, do every gate that they name first (for example a required review).` +
+    ` Then run exactly the merge command that they name, with the head commit of step 1, as one Bash call. Add no flag that the files do not name. Read the result in a second call.` +
+    ` 4. If the files have no such rule, or a gate is not done and you cannot do it, do not merge and do not work around the branch rule. Say why in one line.` +
+    ` If a repo rule or a permission rule refuses the merge, the refusal is final: say so, do not retry and do not work around it.`
+  return needs === undefined ? head : head + needs
+}
+
 /** The decision record of a held merge. */
 const heldRecord = (e: Pick<Entry, 'repo' | 'number' | 'title'>, reasons: readonly string[], now: number) =>
   record(e, 'merge-held', `ci-watch held back the merge of ${label(e)}: ${reasons[0] ?? 'a rule failed'}. How to go on?`, ['a person merges it', 'leave it open'], now)
@@ -1225,17 +1249,42 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
     await save($, { ...e, hold: d.reasons[0] })
     return false
   }
-  await save($, { ...e, hold: why })
-  await emit($, 'hold', e, { reasons: d.reasons })
-  const text = `${name} is green; ci-watch does not merge it: ${why}`
-  $.ui.toast(text.slice(0, 200))
-  void $.ui.notify(text, { title: 'ci-watch' }).catch(() => undefined)
+  // The same hold of the same head commit is reported one time: a check that runs again does not report it again.
+  const heldFor = `${pr.headRefOid ?? ''}:${why}`
+  if (e.heldFor === heldFor) {
+    await save($, { ...e, hold: why })
+    return true
+  }
+  const reasons = d.reasons
+  const cur = { ...e, hold: why, heldFor }
+  const report = async () => {
+    await save($, cur)
+    await emit($, 'hold', e, { reasons })
+    const text = `${name} is green; ci-watch does not merge it: ${why}`
+    $.ui.toast(text.slice(0, 200))
+    void $.ui.notify(text, { title: 'ci-watch' }).catch(() => undefined)
+  }
+  if (isRuleBlockOnly(d)) {
+    const rec = heldRecord(e, reasons, now)
+    const body = async () =>
+      ruleText(e, loopOn ? ifNeeded(rec, e, (await decisionsScript($)) !== undefined, 'waits for a decision: merge held (a branch rule)', 'If you do not merge it,') : undefined)
+    if (!(await startTurn($, body, e))) {
+      await save($, { ...e, hold: why })
+      return false
+    }
+    await report()
+    await emit($, 'rule-turn-started', e, {})
+    return true
+  }
   if (e.autoMerge === true) {
-    const reasons = d.reasons
     const body = async () =>
       holdText(e, reasons, loopOn ? await decide($, heldRecord(e, reasons, now), e, `waits for a decision: merge held (${reasons[0] ?? ''})`) : undefined)
-    return startTurn($, body, e)
+    if (!(await startTurn($, body, e))) {
+      await save($, { ...e, hold: why })
+      return false
+    }
   }
+  await report()
   return true
 }
 

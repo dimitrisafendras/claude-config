@@ -83,11 +83,6 @@
       "description": "Adds one context line that names the best matching personal skill for a typed prompt, found by trigger phrases or one small-model classify call."
     },
     {
-      "name": "flow-view",
-      "source": "./mods/flow-view",
-      "description": "A dashboard pane for the work day: the /start-work tickets and your sessions as short lists that open on a press. The Steps tab shows the step of each ticket on its way through the setup, and the parts that do each step"
-    },
-    {
       "name": "custom-themes",
       "source": "./mods/custom-themes",
       "description": "The custom themes of this setup on one card: /themes picks Christmas Night (snowy trees with lights, a snow ground that follows the context window) Pixel Blue (a pixel night sky with Orion, more stars as the context fills), or Pokémon Pixel (a sunny pixel route with a battle box: the context is the HP bar). Apply for all projects or this session, preview for 20 seconds, or no theme. Two terminal themes for /theme. One theme owner: when another plugin sets the theme at the session start, it says so in a toast and sets none."

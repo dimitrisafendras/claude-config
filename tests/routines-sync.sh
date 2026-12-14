@@ -84,6 +84,17 @@ out=$(bash "$S" check "$T/extra.tsv" | tr -d '\r'); rc=$?
 chk "extra: exit (an extra task is not drift)" "$rc" 0
 echo "$out" | grep -q "^extra${tab}stray-task${tab}" || { echo "FAIL: no extra line: $out"; fail=1; }
 
+# A task that is not enabled is "paused": it is named, and the exit code does not change.
+printf 'alpha\t0 9 * * 1\t%s\toff\nbeta\t15 8 * * 1-5\t%s\nbeta-2\t0 18 * * *\t%s\n' "$P1" "$P2" "$P2" >"$T/paused.tsv"
+out=$(bash "$S" check "$T/paused.tsv" | tr -d '\r'); rc=$?
+chk "paused: exit (a person can pause a task on purpose)" "$rc" 0
+chk "paused: lines" "$out" "$(printf 'paused\talpha\tthe task is not enabled, so it does not run\nok\tbeta\nok\tbeta-2')"
+printf 'alpha\t0 10 * * 1\t%s\toff\nbeta\nbeta-2\n' "$P1" >"$T/both.tsv"
+out=$(bash "$S" check "$T/both.tsv" | tr -d '\r'); rc=$?
+chk "paused and drifted: exit" "$rc" 1
+echo "$out" | grep -q "^drifted${tab}alpha${tab}" || { echo "FAIL: paused and drifted: no drifted line: $out"; fail=1; }
+echo "$out" | grep -q "^paused${tab}alpha${tab}" || { echo "FAIL: paused and drifted: no paused line: $out"; fail=1; }
+
 # 3. Bad use and nothing created.
 if bash "$S" >/dev/null 2>&1; then echo "FAIL: no command should fail"; fail=1; fi
 if bash "$S" nonsense >/dev/null 2>&1; then echo "FAIL: unknown command should fail"; fail=1; fi

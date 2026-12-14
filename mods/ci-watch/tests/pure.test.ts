@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { dayOf, deployOf, isFlaky, nextMidnight, parseFlaky, roleOf, ticketOf, verdictOf, VERIFY_RE, type Watch } from '../hooks/register'
-import { autoMergeDecision, methodFor, notGreenChecks, productionReason, type MergeInput } from '../hooks/merge-rules'
+import { autoMergeDecision, isRuleBlockOnly, methodFor, notGreenChecks, productionReason, type MergeInput } from '../hooks/merge-rules'
 
 const run = (name: string, conclusion: string | undefined, startedAt: string, status = 'COMPLETED') => ({
   __typename: 'CheckRun',
@@ -238,6 +238,16 @@ test('an unknown or empty list of merge methods holds', () => {
 test('no rule of this setup holds a PR: a needed approval is the repo branch protection, seen as mergeStateStatus', () => {
   expect(reasons(withPr({ reviewDecision: 'REVIEW_REQUIRED', mergeStateStatus: 'CLEAN' }))).toEqual([])
   expect(reasons(withPr({ reviewDecision: 'REVIEW_REQUIRED', mergeStateStatus: 'BLOCKED' }))).toEqual(['mergeStateStatus is BLOCKED, not CLEAN'])
+})
+
+test('isRuleBlockOnly: true only when a branch rule is the one thing in the way', () => {
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'BLOCKED' })))).toBe(true)
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' })))).toBe(true)
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'CLEAN' })))).toBe(false)
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'BEHIND' })))).toBe(false)
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'CHANGES_REQUESTED' })))).toBe(false)
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'BLOCKED', isDraft: true })))).toBe(false)
+  expect(isRuleBlockOnly(autoMergeDecision(withPr({ mergeStateStatus: 'BLOCKED', baseRefName: 'production' })))).toBe(false)
 })
 
 test('every reason is named at once', () => {

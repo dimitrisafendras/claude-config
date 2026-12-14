@@ -11,9 +11,9 @@ Read this when a lane starts, when `ci-watch` wakes a lane, and when `/autonomy 
 
 ## Register the lane
 
-A ticket has one owner at a time, across all sessions of this computer (a morning loop, a manual `/start-work`, a lane, a person). Use the tool `mcp__ops-board__lane` (load it with ToolSearch). The key is `<board>:<ticket>`, for example `my-app:TICKET-123`. The owner is the name of this lane session.
+A ticket has one owner at a time, across all sessions of this computer (a morning loop, a manual `/start-work`, a lane, a person). Use the tool `mcp__ops-board__lane` (load it with ToolSearch). The key is `<board>:<ticket>`, for example `my-app:TICKET-123`. The owner is the id of this lane session.
 
-- **`claim`, before any edit,** with the ticket title as the note. When the coordinator started this lane, it holds the claim for this owner already: the call renews it. A refusal means that another session owns the ticket. Stop, work on nothing, and report "claimed by <owner>" in one line. Do not take the claim by force.
+- **`claim`, before any edit,** with the ticket title as the note. The tool uses the id of this session as the owner, so never take the claim with `claims.sh` under another name first: the tool then refuses this lane. A refusal means that another owner holds the ticket. Stop, work on nothing, and report "claimed by <owner>" in one line. Do not take the claim by force.
 - **`update`, at each stage change,** with the state and the `next` field (below). It is also the heartbeat. A claim ends after 4 hours without one, so a dead lane frees its ticket. A refused update means another session has the claim now: stop and report it.
 - **`release`, at the end** (`done` or `needs-you`). The ticket state, not the claim, then keeps a `needs-you` ticket from a new start.
 
@@ -62,7 +62,7 @@ The automatic staging verify tests the steps of the test plan. It does not tell 
 
 Each lane writes the `next` field of its ticket row at every stage change: up to 90 characters, what the system does next and when. Examples: "CI running, fix try 1 of 3 if red", "merge on green", "staging verify after deploy". At `needs-you`, `next` names the decision: "waits for a decision, default at <time>". At `done`, `next` is empty.
 
-The Steps tab of the `flow-view` pane puts each ticket on a way of 10 steps (plan, dispatch, environment, work, review, CI, merge, deploy, verify, close). It finds the step from the ticket row: the state, the session, the branch, the PR and the words of `next`. So write these words:
+Each ticket sits on a way of 10 steps (plan, dispatch, environment, work, review, CI, merge, deploy, verify, close). It finds the step from the ticket row: the state, the session, the branch, the PR and the words of `next`. So write these words:
 
 | Stage of the lane | State of the row | `next` must contain |
 |---|---|---|
