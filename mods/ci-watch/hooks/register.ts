@@ -26,7 +26,7 @@ import { autoMergeDecision, isRuleBlockOnly, type MergePr, type Method } from '.
 //   saves the phase `verify` before the verify turn starts, so `turn.start` can
 //   record the turn. No end of the verify turn in 30 minutes: the close turn
 //   starts with "not verified" and one decision record.
-// - Limits: at most 60 automatic turns a day (local midnight resets the
+// - Limits: at most 1000 automatic turns a day (local midnight resets the
 //   count). At the cap ci-watch stops and writes one decision record.
 //   A prompt that another mod drops (for example the shared cap of
 //   memory-governor) is no turn: the count goes back and the event waits.
@@ -120,7 +120,7 @@ const PR_FIELDS =
   'statusCheckRollup,mergeable,mergeStateStatus,state,reviewDecision,url,title,baseRefName,mergeCommit,isDraft,author,headRefName,headRefOid,labels'
 const RUN_FIELDS = 'databaseId,status,conclusion,workflowName,name,url'
 export const MAX_TRIES = 3
-export const DAY_CAP = 60
+export const DAY_CAP = 1000
 const DEPLOY_GRACE_MS = 20 * 60_000
 /** The verify turn has this long to end, from the time ci-watch asked for it. */
 export const VERIFY_MS = 30 * 60_000
