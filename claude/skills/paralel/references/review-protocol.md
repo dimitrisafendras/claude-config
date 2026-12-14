@@ -5,7 +5,7 @@ These sub-points belong to step 6 of the core loop in `../SKILL.md` (full text: 
    - **Size the reviewer by the diff's risk, not its length:**
      - **opus, `high`:** auth, permissions, security, data deletion, migrations, access checks, anything cross-service.
      - **sonnet, `medium`:** routine code, query rewrites, error-handling and reporting changes.
-     - **haiku, `low`:** trivial config or docs changes with a test already asserting the change.
+     - **sonnet, `low`:** trivial config or docs changes with a test already asserting the change.
    - **The reviewer gets:** the diff to read (`git diff origin/feature/<topic>...origin/feature/<topic>--<sub>`, or the PR URL when the task is someone else's PR), the ticket's acceptance criteria, and the author's claims to check (test counts, "fails on main", "kill switch off"). Its job is correctness bugs, regressions against the ticket, over-broad changes, missing tests, and repo-rule violations (attribution, branch names, weakened checks). It runs the tests itself. It does not rewrite the code. It reports findings as CONFIRMED (with a reproduction or file:line) or PLAUSIBLE.
    - **Then:**
      - No CONFIRMED findings: merge the sub-branch into the feature branch (see "Merging a sub-branch in" in `branches-and-worktrees.md`) and relay.
