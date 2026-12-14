@@ -35,7 +35,7 @@ import { autoMergeDecision, isRuleBlockOnly, isSuperseded, type MergePr, type Me
 // One owner: one PR gives its turns (fix, merge, hold, verify, close) to one session only.
 // The first watch of a PR is its owner. A watch that another session adds later is a standby:
 // it polls nothing and starts no turn. When two owner watches of one PR are alive (two adds at
-// the same moment, or entries from before 0.8.0), the one added later makes itself a standby
+// the same moment, or entries from before 0.9.0), the one added later makes itself a standby
 // before it polls. A standby becomes the owner when the owner watch is gone (the owner removed
 // it, or finished the loop), or through the lease when the owner session ended.
 //
@@ -680,7 +680,7 @@ async function adopt($: $T): Promise<void> {
     if (typeof v.leaseUntil !== 'number' || v.leaseUntil > now) continue
     // A standby holds no watch: there is nothing to adopt (the prune removes it).
     if (v.standby) continue
-    // Another session owns the PR and is alive (two owner entries from before 0.8.0): the ended entry only goes.
+    // Another session owns the PR and is alive (two owner entries from before 0.9.0): the ended entry only goes.
     if (found.some(([, o]) => o.sessionId !== v.sessionId && o.sessionId !== me && isSamePr(o, v) && !o.standby && isLive(o, now))) {
       await $.store.delete(k)
       continue

@@ -911,7 +911,7 @@ test('lease: the repo does not count, the folder does: a session in the folder o
   expect(w.prompts).toEqual([])
 })
 
-// ---------- 0.8.0: one owner for each PR, a reason to adopt, no watch of a PR that is not open ----------
+// ---------- 0.9.0: one owner for each PR, a reason to adopt, no watch of a PR that is not open ----------
 
 /** One run of a check, as `gh pr view` gives it. */
 const runOf = (name: string, conclusion: string, startedAt: string) => ({ __typename: 'CheckRun', name, workflowName: name, status: 'COMPLETED', conclusion, startedAt })
@@ -943,7 +943,7 @@ const polls = (w: World) => w.gh.calls.filter(c => c[0] === 'gh' && c[1] === 'pr
 
 test('lease: a session of the same repo in another folder, with no watch of the PR, does not adopt it', async ($, on) => {
   // The real case: the lane of another ticket adopted the PR of an ended lane, and got its merge, verify and close turns.
-  // An entry from 0.7.1 has no folder: only a session that watches its PR takes it.
+  // An entry from before 0.9.0 has no folder: only a session that watches its PR takes it.
   const w = world(on, {
     now: T0,
     store: { 'watch/s0/o/r#5': { ...OLD, cwd: '/repo/.worktrees/lane-a' }, 'watch/s0/o/r#8': { ...OLD, number: 8, cwd: undefined } },
@@ -960,7 +960,7 @@ test('lease: a session of the same repo in another folder, with no watch of the 
 })
 
 test('lease: an ended watch of a PR that another live session owns is not adopted; it only goes', async ($, on) => {
-  // Two owner watches of one PR from before 0.8.0: the session of the one ended, the session of the other is alive.
+  // Two owner watches of one PR from before 0.9.0: the session of the one ended, the session of the other is alive.
   const w = world(on, { now: T0, store: { 'watch/s0/o/r#5': OLD, 'watch/s2/o/r#5': { ...LIVE, sessionId: 's2' } } })
   await $.session.start(START)
   await w.clock.advance(3 * 60_000)
@@ -1000,7 +1000,7 @@ test('one owner: a PR that another session watches gets no poll and no turn here
 })
 
 test('one owner: of two live watches of one PR, the one added later makes itself a standby before it polls', async ($, on) => {
-  // Two watches of one PR from before 0.8.0, or two adds at the same moment.
+  // Two watches of one PR from before 0.9.0, or two adds at the same moment.
   // The two sessions saw the merge: each one waits for the deploy run.
   const of = (sessionId: string, number: number, addedAt: number) => ({
     sessionId,
