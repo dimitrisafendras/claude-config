@@ -5,7 +5,11 @@
 // every check finished and passed, mergeStateStatus is CLEAN (the repository's own branch
 // protection says so) and no reviewer requested changes. The repository's own files can still
 // stop the merge: the merge turn reads its CLAUDE.md and AGENTS.md first (the `merge-when-green`
-// skill). Never --admin.
+// skill). ci-watch itself never names --admin.
+//
+// A branch rule can be the only thing in the way (`isRuleBlockOnly`): every other condition holds
+// and mergeStateStatus is BLOCKED, for example a required review. ci-watch still does not merge.
+// It starts one turn that applies the merge rule of the repository's own files, or holds.
 //
 // Fail closed: any doubt (a field gh did not give, no known merge method) is a hold.
 
@@ -41,6 +45,12 @@ export type MergeInput = {
 }
 
 export type MergeDecision = { merge: true; method: Method } | { merge: false; reasons: string[] }
+
+/** The reason of a PR that only a branch rule of the repository holds back. */
+export const RULE_BLOCK = 'mergeStateStatus is BLOCKED, not CLEAN'
+
+/** True when the PR passed every condition of ci-watch and only a branch rule of the repository blocks the merge. */
+export const isRuleBlockOnly = (d: MergeDecision): boolean => !d.merge && d.reasons.length === 1 && d.reasons[0] === RULE_BLOCK
 
 const GREEN_CONCLUSIONS = ['SUCCESS', 'NEUTRAL', 'SKIPPED']
 

@@ -75,7 +75,7 @@ Print the plan as one table (`#`, item link, repo, surface, severity, size · mo
 
 Group the dispatchable rows into **lanes**: one lane per (repo, surface) pair that has rows. Backend and infra rows of the board repo form one lane.
 
-- **One lane or more:** this session is the coordinator and stays free: it plans, reads and writes the monitor, and it never implements a row itself. Start one nested lane session per ticket with `start_session`, through the project's dispatcher when a source names one, else `paralel`. Do not pass `single` for a ticket row. When `start_session` is not in this session's tools (for example a session that a schedule started), start no row: write a `needsYou` line "no session tool: run /start-work in a session you opened" and stop at the plan. For a project other than the current one, run from that project's checkout.
+- **One lane or more:** this session is the coordinator and stays free: it plans, reads and writes the monitor, and it never implements a row itself. Start one nested lane session per ticket with `start_session`, through the project's dispatcher when a source names one, else `paralel`. Do not pass `single` for a ticket row. When `start_session` is not in this session's tools (for example a session that a schedule started), this session is the lane: it does the rows itself, one ticket at a time (`references/lanes.md`, "No session tool"). For a project other than the current one, run from that project's checkout.
   - Lanes that change the same API or shared library: the contract change goes first, in its own PR from the coordinator.
   - Not more sessions than the memory budget allows. Queue the other lanes and start each when one ends.
 
