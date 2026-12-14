@@ -30,6 +30,8 @@ Default: one lane per ticket or unique task. Merge items into one lane only when
 
 ## Phase 3: Start the lanes
 
+First check that `start_session` is in this session's tools (ToolSearch). If it is not, use the section "No session tool" at the end of this file in place of the steps below.
+
 For each lane, in one message (call `mcp__ccd_session__mark_chapter` first when starting two or more), write a bold title line and a sentence, then `mcp__ccd_session__start_session` with:
 
 - `initiation: "user_asked"` (running `/paralel` is the ask), `context: "fresh"`, `use_worktree: true`, a plain `branch_name`, a short `name`, and the `model` that the plan names for this lane (default `sonnet`; `plan-the-fan-out.md`, section 3).
@@ -83,3 +85,43 @@ A lane that is not merged keeps its worktree and its session. Say so in the summ
 | A lane's agent can't write files | Cross-worktree write hook | Agent enters its own worktree (`EnterWorktree`) or the coordinator takes the piece |
 | PRs pile up unopened | Repo PR cap | Lanes queue; `ci-watch` merges green ones at once, which frees slots |
 | The desktop app runs out of memory | Too many sessions or parallel test suites | Archive finished sessions, cap lanes and agents by `mem-budget.sh`, targeted tests locally; resume lanes from their pushed WIP |
+
+## No session tool
+
+A session that a schedule started has no `start_session` tool. A turn that an automatic event started can have the tool, and the app then refuses the start. In the two cases this session stays the coordinator and the day does not wait for a person. A lane then is a background agent of this session, not a nested session.
+
+1. Run `bash ~/.claude/autonomy.sh check` and `bash ~/.claude/mem-budget.sh`; stop at a failure of one of them. The number of lanes is the smallest of: `room_for_heavy_jobs` of `mem-budget.sh`, 3, and the number of independent rows (rows with no shared files or contract).
+2. With the `Agent` tool: for each lane, claim the row first (`mcp__ops-board__lane` with `claim`, else `claims.sh claim` with the lane name as owner). Then start the lane with `Agent` (it runs in the background and its report comes back as a message), with the model and effort that the dispatcher of the project names (`opus`/`high` for a lane of Nous), and the lane brief of the dispatcher. Add these lines to the brief: the lane works only in its own worktree, opens the PR when the check passes, reports the PR, the head SHA and the CI state, and never merges, never writes to the board and never waits for CI.
+3. The coordinator does what a nested lane would do alone: it moves the ticket on the board, gives each PR to `mcp__ci-watch__watch` with `auto_merge: true`, and does the merge turn, the deploy check, the verify and the close when `ci-watch` starts a turn in this session. A report of an agent is a claim: check a PR with `gh pr view` before you write it.
+4. When a lane agent ends, start the next queued row if memory allows. Never more lanes than step 1 allows.
+5. Without the `Agent` tool, or with room for one lane: do the rows in this session, one ticket at a time, as `/autonomy run lane <ticket>` does (the claim, then the dispatcher of the project with `single`). Never two rows at the same time in one session without agents.
+6. After each state change of a row (claimed, PR opened, CI red or green, merged, verified, closed, blocked) write the row to the Work Monitor in the same turn. The monitor is the truth of the day: write only what you checked (`gh pr view`, the board), never what a lane only said.
+
+What to expect (seen in a real run):
+- A lane that finds a ticket that is not ready (an open question, no acceptance criteria) stops before any edit and reports `needs-you` with one question. This is a "Stop and ask" case of `~/.claude/CLAUDE.md`, "Stop or decide". The coordinator moves the ticket to `blocked` with the question as a comment, releases the claim, and puts the question to the person (in a loop with no person: a decision record, then `needs-you`). After the answer it claims the ticket again and starts a new lane agent with the decision in its brief.
+- A message "waiting on its own background work" is interim (the lane runs its reviewer). It is not a report: write nothing to the monitor for it.
+- The repo's own reviewer agent types are not registered in the coordinator session. Tell the lane to run a general-purpose agent with the definition file of the reviewer as its brief.
+- The agents stop when the coordinator session ends. Keep it open until the lanes report, or accept that the next session continues from the claims, the worktrees and the commits.
+- When a lane ends, its memory is free: check `mem-budget.sh` and start the next row.
+
+Start the lanes only after the plan and the report of the day are written, so a stop loses neither.
+
+### When something fails
+
+| Failure | Do this |
+|---|---|
+| `Agent` tool missing | Do the rows one by one in this session (step 5). |
+| Memory below the floor | Queue the row. Start it when a lane ends. Never start a lane over the memory room. |
+| Kill switch on (`autonomy.sh check` fails) | Start nothing. Write the state to the monitor and end. |
+| A lane ends with no report | Read its worktree (`git log`, `git status`) and `gh pr list`. If there is a PR, go on from it. If there is only work, start a new agent in the same worktree with the old brief. If there is nothing, release the claim and queue the row. |
+| The coordinator session ends | The agents stop. The next coordinator reads `claims.sh list`, the worktrees of the repo, the open PRs and the Work Monitor, and goes on from those. A claim expires after 4 hours without a heartbeat. |
+| A lane report does not match the facts | Trust `gh pr view` and the board, not the report. Write the checked value to the monitor. |
+| Two sessions claim one ticket | `claims.sh check` before each start. A held claim means: do not start. |
+| `ci-watch` gives no turn (mod off, or the PR is watched by another session) | Read the PR once at the next turn. Never poll. To wait for an event use `gh event listen --resource <PR url> --timeout 30m`. |
+| A required check is red | At most 3 fix tries for each PR, by a new lane agent in the same worktree. Then a decision record and `needs-you`. |
+| The PR is blocked only by the review rule | Read the repo files. If they permit an admin merge and every gate they name holds (review done, exact-head checks green), run the merge command they name with the head SHA that you read. If not, a decision record. |
+| The local smoke test cannot run (a missing profile or machine) | The PR body names it as an unverified failure class. After the merge, verify on staging. If staging cannot show it either, the ticket stays `on staging` and the monitor says what was not verified. |
+| A write to the ticket board fails | Try once more. Then write a decision record, set the monitor row to `needs-you`, and go on with the other rows. |
+| A monitor write fails with a version conflict | Read the document again and write the checked values again. |
+| A sign-in page stops a staging check | A Microsoft OAuth button that one click completes: click it. A password, a code or a consent screen: `needs-you`. |
+| The ticket changes while a lane works (status or assignee changed by a person) | Stop that lane, release the claim, and report. Never overwrite the work of another person. |

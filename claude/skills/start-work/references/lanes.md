@@ -42,13 +42,4 @@ The brief holds:
 
 ## No session tool
 
-A session that a schedule started has no `start_session` tool. A turn that an automatic event started can have the tool, and the app then refuses the start. In the two cases this session stays the coordinator and the day does not wait for a person. A lane then is a background agent of this session, not a nested session.
-
-1. Run `bash ~/.claude/autonomy.sh check` and `bash ~/.claude/mem-budget.sh`; stop at a failure of one of them. The number of lanes is the smallest of: `room_for_heavy_jobs` of `mem-budget.sh`, 3, and the number of independent rows (rows with no shared files or contract).
-2. With the `Agent` tool: for each lane, claim the row first (`mcp__ops-board__lane` with `claim`, else `claims.sh claim` with the lane name as owner). Then start the lane with `Agent` and `run_in_background: true`, with the model and effort that the dispatcher of the project names (`opus`/`high` for a lane of Nous), and the lane brief of the dispatcher. Add these lines to the brief: the lane works only in its own worktree, opens the PR when the check passes, reports the PR, the head SHA and the CI state, and never merges, never writes to the board and never waits for CI.
-3. The coordinator does what a nested lane would do alone: it moves the ticket on the board, gives each PR to `mcp__ci-watch__watch` with `auto_merge: true`, and does the merge turn, the deploy check, the verify and the close when `ci-watch` starts a turn in this session. A report of an agent is a claim: check a PR with `gh pr view` before you write it.
-4. When a lane agent ends, start the next queued row if memory allows. Never more lanes than step 1 allows.
-5. Without the `Agent` tool, or with room for one lane: do the rows in this session, one ticket at a time, as `/autonomy run lane <ticket>` does (the claim, then the dispatcher of the project with `single`). Never two rows at the same time in one session without agents.
-6. After each state change of a row (claimed, PR opened, CI red or green, merged, verified, closed, blocked) write the row to the Work Monitor in the same turn. The monitor is the truth of the day: write only what you checked (`gh pr view`, the board), never what a lane only said.
-
-Start the lanes only after the plan and the report of the day are written, so a stop loses neither.
+A session that a schedule started has no `start_session` tool, and some other sessions have none. Check with ToolSearch for `start_session` before the first lane. Without it, this session stays the coordinator and runs each lane as a background agent. The rules are in the `paralel` skill, `references/lanes.md`, section "No session tool". They apply the same way here: the number of lanes, the claim, the brief lines, the work of the coordinator, and the one-by-one fallback without the `Agent` tool. Write each state change of a row to the Work Monitor in the same turn, from what you checked.

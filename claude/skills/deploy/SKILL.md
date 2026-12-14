@@ -17,14 +17,14 @@ Follow a change after the merge: deploy, verify, release.
 - **Never bypass CI or a failed deploy.** A failed deploy run stops the skill: report the run and the failing job. Do not re-run. Do not verify against the old build.
 - **Read-only in the app.** No data changes, unless a test-plan item needs test data. Then use marked test data and say what was created.
 - **Sign-in is the user's job.** At a login page stop and ask. Never enter passwords or codes. Exception: a Microsoft OAuth button that one click completes, with no password and no code (`CLAUDE.md`, "Stop or decide"). In a loop run, end `needs-you` with a decision record instead of a question.
-- **No sleep loop.** One background `gh run watch <id> --exit-status`.
+- **No sleep loop and no `gh run watch`.** The `ci-watch` mod refuses both. `ci-watch` watches the deploy run of a merge commit and starts a turn when it ends.
 - Do not merge here. If the PR is open, say so and stop (its lane finishes it; the one merge rule is in `merge-when-green`).
 
 ## Steps
 
 1. **Resolve.** `gh pr view <n> -R <repo> --json state,mergedAt,mergeCommit,body,url`. Not merged: stop, say "not merged".
 2. **Deploy run.** `gh run list -R <repo> --commit <sha> --json databaseId,name,status,conclusion,url`. Pick the staging deploy by name. None yet: check once more after a short wait, then report "no deploy run found".
-3. **Wait** with one background `gh run watch <id> --exit-status -R <repo>`. On a failure stop.
+3. **Wait.** Give the run to `ci-watch` (`mcp__ci-watch__watch` with the PR, or `/ci-watch add <n>`) and end the turn: it starts a turn when the run ends. When a turn starts with no event, read the run once with `gh run view <id> -R <repo> --json status,conclusion`; still running means end the turn again. To wait for an event without `ci-watch`, use `gh event listen --resource <PR url> --timeout 30m`. On a failure stop.
 4. **Verify** (skip with `status`): build the checklist from the PR test plan, find the staging URL from the repo docs or the run, test each item in a tab the session controls. Details: `references/verify.md`.
 5. **Release answer.** Tags that contain the commit, release runs, GitHub Releases, and for mobile the EAS builds. Details: `references/release.md`.
 
