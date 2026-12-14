@@ -58,7 +58,7 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 |---|---|---|
 | ci-watch | Refuses a CI wait loop (`gh pr checks --watch`, `gh run watch`, `sleep` with `gh`). Starts a turn when a PR goes red, conflicts or is green (3 fix tries) | Call `mcp__ci-watch__watch`. End the turn or do other work |
 | ops-board | Starts one check turn, then one restart turn, for a lane that is silent (20 minutes) or dead. Then it writes a decision record | Keep the ledger row current. Claim and update with `mcp__ops-board__lane` |
-| memory-governor | Refuses a new agent or a heavy Bash job when memory is low. Drops an automatic prompt at the daily cap of 60 turns | Start fewer lanes. Wait or free memory (`/memgov free`). The cap resets at local midnight |
+| memory-governor | Refuses a new agent or a heavy Bash job when memory is low. Drops an automatic prompt at the daily cap of 1000 turns | Start fewer lanes. Wait or free memory (`/memgov free`). The cap resets at local midnight |
 | repo-guard | Warns on an edit in a dirty main checkout, or on a branch over 20 commits behind. Refuses `git commit` on the default branch. Refuses a push of a `claude/` branch where the repo forbids it | Make a branch or worktree. Rebase. Rename the branch |
 | verify-gate | Runs the check after a turn that edits files. A failing check starts another turn (3 tries, then it stops) | Set the check first with `mcp__verify-gate__set`. Fix the code, not the check |
 | browser-keeper | Stops on a sign-in page. Adds a repair hint to a failed browser call. Tells you to stop after 3 equal failures | Ask me to sign in. Never type credentials |

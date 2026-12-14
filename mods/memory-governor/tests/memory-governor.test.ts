@@ -168,7 +168,7 @@ test('bash: a POSIX home runs bash and does not look for Git Bash', async ($, on
 })
 
 test('bash: the counter, the decision record and the events run with Git Bash on Windows', async ($, on) => {
-  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 60, cap: 60, by: {} }), { env: { USERPROFILE: 'C:/Users/test' }, gitBash: true })
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 1000, cap: 1000, by: {} }), { env: { USERPROFILE: 'C:/Users/test' }, gitBash: true })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const r = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'plugin', name: 'ci-watch' } })
   expect(r.drop).toMatch(/daily cap reached/)
@@ -196,17 +196,17 @@ test('automaticSource: plugin, scheduled and coordinator prompts are automatic; 
 test('parseCount and takeTurn: one count per local day, refused at the cap', () => {
   const day = dayOf(NOW)
   expect(day).toBe('2026-11-25')
-  expect(parseCount(undefined, day)).toEqual({ day, count: 0, cap: 60, by: {} })
+  expect(parseCount(undefined, day)).toEqual({ day, count: 0, cap: 1000, by: {} })
   expect(parseCount('not json', day).count).toBe(0)
   expect(parseCount(JSON.stringify({ day: '2026-11-24', count: 59, by: {} }), day).count).toBe(0)
   const old = parseCount(JSON.stringify({ day, count: 3, by: { 'ci-watch': 3 } }), day)
   const one = takeTurn(old, 'ops-board')
   expect(one.isAllowed).toBe(true)
-  expect(one.count).toEqual({ day, count: 4, cap: 60, by: { 'ci-watch': 3, 'ops-board': 1 } })
-  const full = takeTurn({ day, count: 60, cap: 60, by: {} }, 'ci-watch')
+  expect(one.count).toEqual({ day, count: 4, cap: 1000, by: { 'ci-watch': 3, 'ops-board': 1 } })
+  const full = takeTurn({ day, count: 1000, cap: 1000, by: {} }, 'ci-watch')
   expect(full.isAllowed).toBe(false)
-  expect(full.count.count).toBe(60)
-  expect(capMessage(full.count, 'An automatic turn')).toMatch(/daily cap reached: 60 of 60 automatic turns today \(2026-11-25\), all loops together/)
+  expect(full.count.count).toBe(1000)
+  expect(capMessage(full.count, 'An automatic turn')).toMatch(/daily cap reached: 1000 of 1000 automatic turns today \(2026-11-25\), all loops together/)
 })
 
 // On Windows the test engine turns /Users/test into E:\Users\test. The paths are kept the way a Linux path is written.
@@ -268,40 +268,40 @@ function capWorld(on: On, start: string | undefined, opts: { isMkdirBroken?: boo
 }
 
 test('an automatic prompt takes one turn from the shared file; a typed prompt takes none', async ($, on) => {
-  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 5, cap: 60, by: { 'ci-watch': 5 } }))
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 5, cap: 1000, by: { 'ci-watch': 5 } }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const r = await $.prompt.submit({ text: 'ci: PR 7 is red', wait: false, origin: { kind: 'plugin', name: 'ci-watch' } })
   expect(r.drop).toBeUndefined()
   await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
   const saved = JSON.parse(w.files.get(TURNS) ?? '{}')
-  expect(saved).toEqual({ day: '2026-11-25', count: 6, cap: 60, by: { 'ci-watch': 6 } })
+  expect(saved).toEqual({ day: '2026-11-25', count: 6, cap: 1000, by: { 'ci-watch': 6 } })
   // The lock is gone and no temp file stays.
   expect(w.dirs.size).toBe(0)
   expect([...w.files.keys()]).toEqual([TURNS])
   const status = await $.command.run({ ...CMD, command: 'memgov', args: 'status' })
-  expect(status.text).toContain('Automatic turns today (2026-11-25, all loops): 6 of 60 (ci-watch 6).')
+  expect(status.text).toContain('Automatic turns today (2026-11-25, all loops): 6 of 1000 (ci-watch 6).')
 })
 
 test('at the cap an automatic prompt is dropped with a clear message and a typed one runs', async ($, on) => {
-  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 60, cap: 60, by: { 'ci-watch': 40, 'scheduled task': 20 } }))
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 1000, cap: 1000, by: { 'ci-watch': 600, 'scheduled task': 400 } }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const r = await $.prompt.submit({ text: 'run the morning prep', wait: false, origin: { kind: 'scheduled-trigger' } })
-  expect(r.drop).toMatch(/daily cap reached: 60 of 60 automatic turns today/)
+  expect(r.drop).toMatch(/daily cap reached: 1000 of 1000 automatic turns today/)
   expect(w.toasts[0]).toMatch(/An automatic turn from scheduled task is refused until local midnight/)
   // The same automatic turn may not start a new session either.
   const start = await $.tool.call({ tool: 'mcp__ccd_session__start_session', prompt: 'lane A' } as never)
   expect(start.deny).toMatch(/A new automatic session is refused/)
   const typed = await $.prompt.submit({ text: 'go on', wait: false, origin: { kind: 'composer' } })
   expect(typed.drop).toBeUndefined()
-  expect(JSON.parse(w.files.get(TURNS) ?? '{}').count).toBe(60)
+  expect(JSON.parse(w.files.get(TURNS) ?? '{}').count).toBe(1000)
 })
 
 test('a count of yesterday starts again at 0', async ($, on) => {
-  const w = capWorld(on, JSON.stringify({ day: '2026-11-24', count: 60, cap: 60, by: {} }))
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-24', count: 1000, cap: 1000, by: {} }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const r = await $.prompt.submit({ text: 'lane B: status?', wait: false, origin: { kind: 'plugin', name: 'ops-board' } })
   expect(r.drop).toBeUndefined()
-  expect(JSON.parse(w.files.get(TURNS) ?? '{}')).toEqual({ day: '2026-11-25', count: 1, cap: 60, by: { 'ops-board': 1 } })
+  expect(JSON.parse(w.files.get(TURNS) ?? '{}')).toEqual({ day: '2026-11-25', count: 1, cap: 1000, by: { 'ops-board': 1 } })
 })
 
 test('the folder is missing (an old install): the counter makes it and the first turn is counted', async ($, on) => {
@@ -311,7 +311,7 @@ test('the folder is missing (an old install): the counter makes it and the first
   expect(r.drop).toBeUndefined()
   // The folder is made with one bash command, then the counter file is written.
   expect(w.calls.some(a => a[0] === 'bash' && a[1] === '-c' && a[2] === 'mkdir -p "$1"' && a[4] === '/Users/test/.claude/autonomy')).toBe(true)
-  expect(JSON.parse(w.files.get(TURNS) ?? '{}')).toEqual({ day: '2026-11-25', count: 1, cap: 60, by: { 'ci-watch': 1 } })
+  expect(JSON.parse(w.files.get(TURNS) ?? '{}')).toEqual({ day: '2026-11-25', count: 1, cap: 1000, by: { 'ci-watch': 1 } })
   expect(w.toasts).toHaveLength(0)
   // No bare mkdir, mv or rmdir: a desktop app on Windows may not have them on its PATH.
   expect(w.calls.filter(a => ['mkdir', 'mv', 'rmdir'].includes(a[0] ?? '')).length).toBe(0)
@@ -332,7 +332,7 @@ test('the counter cannot be used: the turn runs, and one toast says why', async 
 })
 
 test('at the cap one decision record and the events are written through decisions.sh and events.sh', async ($, on) => {
-  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 60, cap: 60, by: { 'ci-watch': 60 } }))
+  const w = capWorld(on, JSON.stringify({ day: '2026-11-25', count: 1000, cap: 1000, by: { 'ci-watch': 1000 } }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   for (const name of ['ci-watch', 'ops-board']) {
     const r = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'plugin', name } })
@@ -352,5 +352,5 @@ test('at the cap one decision record and the events are written through decision
   expect(events.filter(e => e === 'prompt-dropped')).toHaveLength(2)
   expect(events.filter(e => e === 'cap-reached')).toHaveLength(1)
   // The counter did not change, and no file other than the counter exists.
-  expect(JSON.parse(w.files.get(TURNS) ?? '{}').count).toBe(60)
+  expect(JSON.parse(w.files.get(TURNS) ?? '{}').count).toBe(1000)
 })
