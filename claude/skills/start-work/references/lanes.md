@@ -12,7 +12,10 @@ A web lane (dev server) and a mobile lane (simulator, Metro) are heavy. A backen
 
 ## Claim before you start
 
-For each row of the lane, run `bash ~/.claude/claims.sh claim <board>:<ticket> --owner <lane name> --note "<title>"` before `start_session`. The key is the board name of the extra source file and the ticket id. A row that returns exit 1 is not in the lane: another session owns it. Name that owner in the plan and start the lane with the other rows. If `start_session` fails, release the claims of that lane at once. The lane renews each claim and releases it at the end (`paralel`, `lane-loop.md`, "Register the lane").
+The lane takes the claim, not the coordinator. The tool `mcp__ops-board__lane` claims with the id of the lane session as the owner, so a claim that the coordinator took under another name makes the tool refuse the lane, and the lane then has no ledger row.
+
+- With the `ops-board` mod: for each row of the lane, run `bash ~/.claude/claims.sh check <board>:<ticket>` before `start_session`. The key is the board name of the extra source file and the ticket id. Exit 1 means another session owns the row: it is not in the lane. Name that owner in the plan and start the lane with the other rows. Take no claim and name no owner in the brief. The first step of the lane is `mcp__ops-board__lane` with `claim` (`paralel`, `lane-loop.md`, "Register the lane").
+- Without the mod: run `bash ~/.claude/claims.sh claim <board>:<ticket> --owner <lane name> --note "<title>"` before `start_session`, and give the lane that owner name in the brief. If `start_session` fails, release the claims of that lane at once. The lane renews each claim and releases it at the end.
 
 ## Start each lane
 
