@@ -42,7 +42,7 @@ rules = [
  ("merge on green","One rule for every repo, no rule file: your PR, not a draft, all checks passed, CLEAN, no requested changes. The repo's own protection and files still win."),
  ("verify-gate","A lane cannot finish while its check command fails."),
  ("memory-governor","New agents and heavy jobs wait while free memory is low."),
- ("daily cap","At most 60 automatic turns a day."),
+ ("daily cap","At most 1000 automatic turns a day."),
  ("local first","A mod change is edited in place, reloaded, and sent in one PR after approval."),
  ("theme conflict check","The install check warns when a second theme mod is on."),
 ]
