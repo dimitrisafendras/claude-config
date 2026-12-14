@@ -111,7 +111,7 @@ N_SKILLS, N_MODS, N_ROUT, N_EXTRA = len(skills), len(mods), len(routines), len(e
 def item(n, d, k, v='', co=0):
     tag = '<span class="co">[company]</span>' if co else ''
     ver = f'<em>{e(v)}</em>' if v else ''
-    return f'<li class="item{" is-co" if co else ""}" data-k="{e((n+" "+d).lower())}"><span class="nm">{e(n)}{ver}{tag}</span><span class="ds">{e(d)}</span></li>'
+    return f'<li class="item{" is-co" if co else ""}" data-id="{e(n)}" role="button" tabindex="0" data-k="{e((n+" "+d).lower())}"><span class="nm">{e(n)}{ver}{tag}</span><span class="ds">{e(d)}</span></li>'
 
 skills_html = "__SKILLS_LATER__"
 mods_html = "\n".join(item(n,d,'m',v,c) for n,v,d,c in mods)
@@ -153,7 +153,7 @@ for first, crons, name, what in routines:
         for x in h.split(','):
             if not (x.isdigit() and mi.isdigit()): continue
             m0 = int(x) * 60 + int(mi)
-            log_rows.append((m0, '<li class="log" data-m="%d" data-d="%s" data-n="%s"><span class="lt">%02d:%02d</span><span class="cn">%s</span><span class="st">%s</span><span class="com">%s</span></li>' % (m0, e(dow), e(name), m0 // 60, m0 % 60, e(name), e(days), e(what))))
+            log_rows.append((m0, '<li class="log" role="button" tabindex="0" data-m="%d" data-d="%s" data-n="%s"><span class="lt">%02d:%02d</span><span class="cn">%s</span><span class="st">%s</span><span class="com">%s</span></li>' % (m0, e(dow), e(name), m0 // 60, m0 % 60, e(name), e(days), e(what))))
 log_rows.sort(key=lambda r: r[0])
 cron_html = "\n".join(r[1] for r in log_rows)
 
@@ -241,6 +241,70 @@ flag_names = [('routine', 'routines')] + [('l%d' % l, name) for l, name, _ in LA
 flags_html = "".join('<button type="button" class="g-%s" data-f="%s" aria-pressed="true">--%s</button>' % (g, g, e(nm)) for g, nm in flag_names)
 group_names = json.dumps({'routine': 'routine, layer 0 trigger', 'mod': 'mod', 'script': 'script', 'l0': 'skill, no layer', **{'l%d' % l: 'skill, layer %d %s' % (l, name) for l, name, _ in LAYERS}})
 
+# ---- the details: what a click on a part shows. Each fact comes from the files of the part. ----
+def rel(q):
+    return os.path.relpath(q, CORE) if q.startswith(CORE) else 'profile/' + os.path.relpath(q, PROF)
+def headings(txt, n=16):
+    txt = re.sub(r'\A---\r?\n.*?\r?\n---\r?\n', '', txt, flags=re.S)
+    return [re.sub(r'\s+', ' ', m.group(1)).strip() for m in re.finditer(r'(?m)^##\s+(.+)$', txt)][:n]
+def clip(s, n=260):
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s if len(s) <= n else s[:n - 1].rstrip() + '…'
+def header_comment(q, n=16):
+    out = []
+    for l in open(q, encoding='utf-8', errors='replace'):
+        if l.startswith('#!'): continue
+        if not l.startswith('#'): break
+        out.append(l[1:].strip())
+        if len(out) >= n: break
+    return "\n".join(out).strip()
+layer_name = {l: name for l, name, _ in LAYERS}
+details = {}
+def put(n, **kw):
+    kw.setdefault('rows', []); kw.setdefault('secs', []); kw.setdefault('refs', [])
+    kw['k'] = kind_of.get(n, 'part'); kw['g'] = group_of(n) if n in kind_of else 'script'
+    kw['calls'] = sorted(b for (a, b), x in edges.items() if a == n and x == 'c' and b in kind_of)
+    kw['hints'] = sorted(b for (a, b), x in edges.items() if a == n and x == 'h' and b in kind_of)
+    kw['by'] = sorted(a for (a, b), x in edges.items() if b == n and x == 'c' and a in kind_of)
+    details[n] = kw
+for root, co in ((CORE + '/claude/skills', 0), (PROF + '/skills', 1)):
+    for q in sorted(glob.glob(root + '/*/SKILL.md')):
+        n = os.path.basename(os.path.dirname(q)); f = front(q); txt = open(q, encoding='utf-8', errors='replace').read()
+        rows = []
+        if n in layer_of: rows.append(['Layer', '%d %s' % (layer_of[n], layer_name.get(layer_of[n], ''))])
+        for lab, key in (('Model', 'model'), ('Effort', 'effort'), ('Arguments', 'argument-hint')):
+            if f.get(key): rows.append([lab, f[key]])
+        rows.append(['Size', '%.1f KB' % (len(txt.encode('utf-8')) / 1024)])
+        refs = sorted(os.path.basename(x) for x in glob.glob(os.path.dirname(q) + '/references/*.md'))
+        put(n, rows=rows, text=f.get('description', ''), secs=headings(txt), refs=refs, path=rel(q), company=co)
+for root, co in ((CORE + '/mods', 0), (PROF + '/mods', 1)):
+    for q in sorted(glob.glob(root + '/*/.claude-plugin/plugin.json')):
+        j = json.load(open(q)); d = os.path.dirname(os.path.dirname(q)); n = j['name']
+        tests = sum(len(re.findall(r'(?m)^test\(', open(x, encoding='utf-8', errors='replace').read())) for x in glob.glob(d + '/tests/*.ts'))
+        hooks = sorted(os.path.basename(x) for x in glob.glob(d + '/hooks/*.ts'))
+        rows = [['Version', j.get('version', '')]]
+        if tests: rows.append(['Tests', str(tests)])
+        if hooks: rows.append(['Hook files', ', '.join(hooks)])
+        put(n, rows=rows, text=j.get('description', ''), path=rel(d) + '/', company=co)
+for q in sorted(glob.glob(CORE + '/routines/*.md')):
+    if q.endswith('README.md'): continue
+    f = front(q); n = f.get('name', os.path.basename(q)[:-3]); txt = open(q, encoding='utf-8', errors='replace').read()
+    rules_txt = []
+    m = re.search(r'(?m)^Hard rules:\s*\n((?:- .*\n(?:[ \t]+.*\n)*)+)', txt)
+    if m: rules_txt = [clip(x[2:], 240) for x in re.findall(r'(?m)^- .*', m.group(1))][:10]
+    crons = crons_of(f.get('schedule', ''))
+    rows = [['Schedule', '; '.join(cron_words(c) for c in crons) or 'by hand']]
+    sk = [x.strip() for x in f.get('skills', '').strip('[]').split(',') if x.strip()]
+    if sk: rows.append(['Skills', ', '.join(sk)])
+    put(n, rows=rows, text=f.get('description', ''), secs=rules_txt, secs_title='HARD RULES', path=rel(q))
+for q in sorted(glob.glob(CORE + '/claude/scripts/*.sh')):
+    n = os.path.basename(q)
+    put(n, text=header_comment(q), rows=[['Lines', str(sum(1 for _ in open(q, encoding='utf-8', errors='replace')))]], path=rel(q))
+for q in sorted(glob.glob(CORE + '/claude/agents/*.md')):
+    n = os.path.basename(q)[:-3]; f = front(q)
+    put(n, text=f.get('description', ''), rows=[[lab, f[key]] for lab, key in (('Model', 'model'), ('Tools', 'tools')) if f.get(key)], path=rel(q))
+details_json = json.dumps(details, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+
 skills_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % group_of(n), 1) for n, d, c in skills)
 
 # ---- the footer facts come from the settings of the repo, when they are there ----
@@ -255,7 +319,8 @@ except Exception:
     pass
 footer_html = '  '.join(foot)
 
-page = r"""<title>Setup Map</title>
+page = r"""<meta charset="utf-8">
+<title>Setup Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
@@ -383,6 +448,27 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 ul.rows{list-style:none;margin:0;padding:.4rem 0}
 .item{display:grid;grid-template-columns:25ch minmax(0,1fr);gap:0 2ch;padding:.12rem .9rem}
 .item:hover{background:var(--raised)}
+.item[role="button"],.log[role="button"]{cursor:pointer}
+.item[role="button"]:focus-visible,.log[role="button"]:focus-visible{outline:2px solid var(--skill);outline-offset:-2px;background:var(--raised)}
+.hintline{margin:.2rem .9rem .5rem;color:var(--dim)}
+.scrim{position:fixed;inset:0;z-index:30;background:rgba(5,8,25,.55)}
+.dr{position:fixed;top:0;right:0;bottom:0;z-index:31;width:min(600px,100%);overflow:auto;background:var(--panel);border-left:1px solid var(--line);box-shadow:-18px 0 40px rgba(0,0,0,.35)}
+.drin{padding:calc(env(safe-area-inset-top,0px) + 1rem) 1.2rem 2.5rem;display:flex;flex-direction:column;gap:.15rem;min-width:0}
+.drin h3{font:inherit;font-size:1.25em;font-weight:700;margin:0;overflow-wrap:anywhere}
+.drin h4{font:inherit;font-weight:600;color:var(--dim);margin:1rem 0 .2rem;letter-spacing:.06em}
+.drin p,.drin pre{margin:0;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap;font:inherit}
+.drin .top{display:flex;justify-content:space-between;align-items:flex-start;gap:1ch}
+.drin .x{font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.25rem .7rem;cursor:pointer}
+.drin .x:focus-visible,.drin .nav button:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
+.drin dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.1rem 2ch;margin:0}
+.drin dt{color:var(--dim)} .drin dd{margin:0;overflow-wrap:anywhere}
+.drin ul{margin:0;padding-left:2ch}
+.drin li{margin:.1rem 0}
+.drin .nav{display:flex;flex-wrap:wrap;gap:.1rem 1.6ch}
+.drin .nav button{font:inherit;font-weight:600;color:var(--k);background:none;border:0;padding:0;cursor:pointer}
+.drin .nav button:hover{text-decoration:underline}
+.drin code{background:var(--raised);padding:.05rem .4ch;border-radius:4px;overflow-wrap:anywhere}
+.drin .nil{color:var(--dim)}
 .nm{color:var(--k);font-weight:600;overflow-wrap:anywhere}
 .k-skill .nm::before{content:"/";opacity:.6}
 .k-skill .item[class*="g-l"] .nm{color:var(--k)}
@@ -487,6 +573,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <section id="skills">
 <div class="head"><h2>Skills</h2><span class="n">@@N_SKILLS@@ skills</span></div>
 <p class="sub">Typed as a slash command, or picked by the skill router from your words. The search also reads the mods and the scripts.</p>
+<p class="hintline"># Click a row for the full text, the file, and what it calls. Esc closes.</p>
 <div class="term"><label class="cmd" for="f1"><b>$</b>ls ~/.claude/skills | grep -i<input class="find" id="f1" type="search" placeholder="text" aria-label="Find a skill, a mod or a script"></label>
 <p class="none" id="none" hidden># no line has that text</p>
 <ul class="rows grid k-skill">
@@ -520,6 +607,9 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 @@RULES@@
 </ul></div>
 </section>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="dr" id="dr" role="dialog" aria-modal="true" aria-label="Details" hidden><div class="drin" id="drin"></div></aside>
+<script type="application/json" id="ddata">@@DDATA@@</script>
 <footer># @@FOOTER@@</footer>
 </div>
 <script>
@@ -555,6 +645,40 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
   var G=null,GN=@@GNAMES@@,svg=document.getElementById('graph'),man=document.getElementById('man');
   try{G=JSON.parse(document.getElementById('gdata').textContent)}catch(x){}
   function add(tag,cls,text,to){var el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;to.appendChild(el);return el}
+
+  // The details: a click on a row, a log line or a part in the graph opens one panel with the facts of that part.
+  var DD={},dr=document.getElementById('dr'),drin=document.getElementById('drin'),scrim=document.getElementById('scrim'),opener=null;
+  try{DD=JSON.parse(document.getElementById('ddata').textContent)}catch(x){}
+  function list(title,items,fn){if(!items||!items.length)return;add('h4','',title,drin);var u=add('ul','',null,drin);items.forEach(function(s){var li=add('li','',null,u);if(fn)fn(li,s);else li.textContent=s})}
+  function links(title,ids){
+    ids=(ids||[]).filter(function(i){return DD[i]});if(!ids.length)return;
+    add('h4','',title,drin);var box=add('div','nav',null,drin);
+    ids.forEach(function(i){var b=add('button','g-'+DD[i].g,i,box);b.type='button';b.addEventListener('click',function(){openD(i,true)})});
+  }
+  function openD(id,keep){
+    var d=DD[id];if(!d||!dr)return;
+    if(!keep)opener=document.activeElement;
+    drin.textContent='';
+    var top=add('div','top',null,drin),h=add('h3','',null,top);add('span','kc g-'+d.g,id,h);
+    var x=add('button','x','Close',top);x.type='button';x.addEventListener('click',closeD);
+    add('p','nil',(GN&&GN[d.g])||d.k,drin);
+    if(d.text){add('h4','','WHAT IT DOES',drin);add('p','',d.text,drin)}
+    if(d.rows.length){add('h4','','FACTS',drin);var dl=add('dl','',null,drin);d.rows.forEach(function(r){add('dt','',r[0],dl);add('dd','',r[1],dl)})}
+    list(d.secs_title||'SECTIONS',d.secs);
+    list('REFERENCE FILES',d.refs,function(li,s){add('code','',s,li)});
+    links('CALLS',d.calls);links('CALLED BY',d.by);links('NAMES AS A NEXT STEP',d.hints);
+    if(d.path){add('h4','','FILE',drin);var p=add('p','',null,drin);add('code','',d.path,p)}
+    dr.hidden=false;scrim.hidden=false;dr.scrollTop=0;x.focus();
+  }
+  function closeD(){if(!dr||dr.hidden)return;dr.hidden=true;scrim.hidden=true;if(opener&&opener.focus)try{opener.focus()}catch(x){};opener=null}
+  if(scrim)scrim.addEventListener('click',closeD);
+  document.addEventListener('keydown',function(ev){if(ev.key==='Escape')closeD()});
+  function bindRows(sel,key){[].forEach.call(document.querySelectorAll(sel),function(el){
+    var id=el.getAttribute(key);if(!DD[id])return;
+    el.addEventListener('click',function(){openD(id)});
+    el.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openD(id)}});
+  })}
+  bindRows('.item[data-id]','data-id');bindRows('.log[data-n]','data-n');
   function names(title,list){
     add('h4','',title,man);
     if(!list.length){add('p','nil','none',man);return}
@@ -573,6 +697,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     man.textContent='';
     add('h4','','NAME',man);var p=add('p','',null,man);add('b','kc g-'+G.n[id][0],id,p);add('span','com','  ('+(GN[G.n[id][0]]||G.n[id][0])+')',p);
     add('h4','','WHAT IT DOES',man);add('p','',G.n[id][1]||'No description.',man);
+    if(DD[id]){var mb=add('button','',null,man);mb.type='button';mb.textContent='Full details →';mb.style.margin='.3rem 0 0 2ch';mb.addEventListener('click',function(){openD(id)})}
     names('CALLS',out);names('CALLED BY',inn);if(hint.length)names('NAMES AS A NEXT STEP',hint);
   }
   // The part with the most calls among the parts that stay: a skill first, else any part.
@@ -623,7 +748,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 """
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
-             ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('GRAPH', graph_html), ('GDATA', graph_data), ('N_EDGES', N_EDGES), ('LAYERS', layers_html), ('FLAGS', flags_html), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
+             ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('GRAPH', graph_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('LAYERS', layers_html), ('FLAGS', flags_html), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
              ('SKILLS', skills_html), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
