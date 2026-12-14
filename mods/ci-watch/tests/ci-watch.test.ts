@@ -1019,7 +1019,7 @@ test('decisions: ci-watch writes the records with decisions.sh and tells the mod
 
 test('decisions: the daily cap writes one record with decisions.sh; the kill switch writes none', async ($, on) => {
   const now = new Date(2026, 10, 25, 12, 0).getTime()
-  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 60 } } })
+  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 1000 } } })
   w.script = true
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
