@@ -2,7 +2,7 @@
 
 Read this before the first write to the monitor.
 
-The monitor is one artifact for every day. Only the coordinating session writes to it, with the `ArtifactData` tool (load it with ToolSearch once). The page only reads.
+The monitor is one artifact for each day document (`~/.claude/work-monitor/<day id>.url`), deleted when the day is done. Only the coordinating session writes to it, with the `ArtifactData` tool (load it with ToolSearch once). The page only reads.
 
 | Collection | Doc id | Fields |
 |---|---|---|

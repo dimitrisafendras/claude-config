@@ -197,7 +197,7 @@ link() {  # link <source> <target>; a real file or folder at <target> is moved i
 }
 while IFS=$'\t' read -r src dst; do link "$src" "$dst"; done < <(links)
 if [ -n "$PR" ]; then
-  for f in projects.conf work-monitor-url cheat-sheet-url cheat-buttons.json; do  # copied, not linked: yours to edit; never overwritten
+  for f in projects.conf cheat-sheet-url cheat-buttons.json; do  # copied, not linked: yours to edit; never overwritten
     if [ -f "$PR/$f" ] && [ ! -e "$D/$f" ] && [ ! -L "$D/$f" ]; then
       cp "$PR/$f" "$D/$f"
       echo "copied $f (yours to edit)"
