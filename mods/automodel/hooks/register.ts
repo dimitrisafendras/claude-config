@@ -6,7 +6,7 @@ import type { EngineInterface, Register } from 'claude-code'
 // TOKEN COST (the second rule this mod lives by):
 //   1. RULES FIRST. A set of plain rules (ruleClass) places most prompts at no
 //      token cost. A slash command is left alone: the skill sets its own model.
-//   2. HAIKU ONLY WHEN UNSURE, and only in a short conversation. A long
+//   2. A MODEL CALL ONLY WHEN UNSURE, and only in a short conversation. A long
 //      conversation (messageCount >= SHORT_CONVERSATION) never calls the model:
 //      the cache guard would keep the model anyway, so the call buys nothing.
 //      The turn keeps the previous class (and so changes effort only).
@@ -43,7 +43,7 @@ import type { EngineInterface, Register } from 'claude-code'
 //
 // SUBAGENTS:
 //   Only the engine's own agent types (provider tier `core`) get a model, and
-//   only from a haiku call. The plain rules are made for a person's short
+//   only from a model call. The plain rules are made for a person's short
 //   prompt; a subagent brief is long and names errors and designs in passing.
 //   An agent from a plugin or from the person's own files keeps the model of
 //   its definition. A workflow agent (a workflow script's `agent()`, e.workflow)
@@ -69,7 +69,7 @@ type Counts = {
   agents: number
   workflowAgents: number // of `agents`: started by a workflow script
   rules: number // placed by the rules: 0 tokens
-  haiku: number // placed by a haiku call: tokens spent
+  haiku: number // placed by a model call: tokens spent
   kept: number // unsure in a long conversation: previous class kept, no call
 }
 
@@ -102,7 +102,7 @@ const DEFAULT_MAP: ClassMap = {
 }
 
 const DEFAULT_AGENT_MAP: AgentMap = {
-  mechanical: 'haiku',
+  mechanical: 'sonnet',
   implement: 'sonnet',
   debug: 'opus',
   architecture: 'opus',
@@ -261,7 +261,7 @@ function show($: EngineInterface, text?: string) {
 }
 
 async function classify($: EngineInterface, text: string): Promise<Klass | undefined> {
-  const label = await $.model.classify(RUBRIC + text.slice(0, 2000), CLASSES, { model: 'haiku' })
+  const label = await $.model.classify(RUBRIC + text.slice(0, 2000), CLASSES, { model: 'sonnet' })
   return label !== undefined && isKlass(label) ? label : undefined
 }
 
@@ -587,7 +587,7 @@ export const register: Register = on => {
               `Reason: ${last.reason}.`,
               `Turns: mechanical ${t.mechanical}, implement ${t.implement}, debug ${t.debug}, architecture ${t.architecture}.`,
               `Model switches: ${counts.switches} made, ${counts.skippedByGuard} skipped by the cache guard. Subagents set: ${counts.agents} (${counts.workflowAgents} in workflows).`,
-              `Classified: ${counts.rules} by rules (0 tokens), ${counts.haiku} by a haiku call, ${counts.kept} kept in a long conversation (no call).`,
+              `Classified: ${counts.rules} by rules (0 tokens), ${counts.haiku} by a model call, ${counts.kept} kept in a long conversation (no call).`,
             ].join('\n'),
           }
         }
