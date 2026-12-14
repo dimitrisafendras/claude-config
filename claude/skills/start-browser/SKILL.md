@@ -2,7 +2,7 @@
 name: start-browser
 description: Start a browser session that Claude can drive: check that Chrome and the claude-in-chrome bridge work on this computer, open one new tab for this session, optionally go to a URL, and confirm that the page rendered. Use for "/start-browser", "start a browser session", "open the browser", "start a chrome session", "use the browser", "drive Chrome", or before the first mcp__claude-in-chrome__* call without a verified tab.
 argument-hint: "[url] (optional, opens that page)"
-model: haiku
+model: sonnet
 effort: low
 ---
 
@@ -24,7 +24,7 @@ Get from "no browser" to "Claude controls one tab". Start no dev server and chan
 
 - Use the extension only. Do not use `--remote-debugging-port` or a debug profile.
 - A browser dialog freezes the bridge until the user closes it. Warn the user before a click that can open one.
-- Never sign in for the user, and never enter passwords or payment data.
+- Never sign in for the user, and never enter passwords or payment data. Exception: a Microsoft OAuth button that one click completes, with no password and no code (`CLAUDE.md`, "Stop or decide").
 
 ## Next
 

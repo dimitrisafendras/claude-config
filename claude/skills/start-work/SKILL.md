@@ -20,13 +20,7 @@ One command for the whole day: housekeeping, inbox, one plan, start, and a live 
 
 ## Fixed coordinates
 
-| Thing | Value |
-|---|---|
-| Projects | every git repo in `~/Projects`, found by `list-projects.sh` (surfaces come from the files; optional `~/.claude/projects.conf` overrides a folder, hides one with `!folder`, or marks the project that owns the ticket board with `board`) |
-| Inbox script | `morning.sh [folder ...]` in this folder. One JSON object on stdout. With folders, only those projects |
-| Work Monitor | one artifact for each day document, made at the first write of the day: publish `monitor.html` of this folder with the Artifact tool (title `Work <day id>`, icon `dashboard`), declare the `db` capability, and save its URL in `~/.claude/work-monitor/<day id>.url`. Reuse the artifact when that file exists. It is deleted when the day is done ("Closing the day"). Collections, fields and write rules: `references/monitor.md` (read it before the first write) |
-| Extra sources | each `~/.claude/start-work.d/*.md` is one source (a ticket board, an error tracker). Each says how to check its connection, how to collect rows, and how to classify them. A line `Project: <folder>` in its first 10 lines ties it to one project; a file without that line is for every run. Read the files of the scope at the start |
-| Today | the date in the session context |
+Read `references/coordinates.md` at the start: the projects, `morning.sh`, the Work Monitor artifact, the extra sources and today's date.
 
 ## Stage 0 — Use a prepared day
 
@@ -79,15 +73,15 @@ Group the dispatchable rows into **lanes**: one lane per (repo, surface) pair th
   - Lanes that change the same API or shared library: the contract change goes first, in its own PR from the coordinator.
   - Not more sessions than the memory budget allows. Queue the other lanes and start each when one ends.
 
-Then `phase: "running"`. Each lane then runs the lane loop of `paralel` with no person in it (`references/lane-loop.md` there). The `morning-prep` routine runs this day loop at the start of the day; `/autonomy run morning-prep` runs it once by hand. This skill does not repeat the rules for agents, branches, reviews, merges, CI and verification.
+Then `phase: "running"`. Each lane then runs the lane loop of `paralel` with no person in it (`paralel/references/lane-loop.md`). The `morning-prep` routine runs this day loop at the start of the day; `/autonomy run morning-prep` runs it once by hand. This skill does not repeat the rules for agents, branches, reviews, merges, CI and verification.
 
 ## Work Monitor
 
-One artifact for each day document, thrown away when the day is done. Only the coordinating session writes to it, with the `ArtifactData` tool (load it with ToolSearch once). The page only reads. Write when a state really changes, never on a timer. `references/monitor.md` has the collections, the fields, the row states and the write rules.
+Only the coordinating session writes to the day's artifact, with the `ArtifactData` tool (load it with ToolSearch once), and only when a state really changes. `references/monitor.md` has the collections, the fields, the row states and the write rules.
 
 ## Closing the day
 
-When every lane reports `done` or `needs-you`, or the user stops: give one summary (PRs, verdicts, open decision records), write it to the monitor, and run `cleanup`. Then delete the day's artifact with `delete_artifact` (the user confirms the delete) and remove its `~/.claude/work-monitor/<day id>.url`. Keep the artifact when a row is still `running`, `review` or `queued` with a live claim, or when the user says to keep it. The summary in chat is the record that stays. Archive nested sessions only after the PR merged or closed.
+When every lane reports `done` or `needs-you`, or the user stops: do "Closing the day" in `references/monitor.md` (one summary, `cleanup`, then delete the day's artifact).
 
 ## Boundaries
 

@@ -140,6 +140,8 @@ while IFS=$'\t' read -r file path; do
   exp=${path/#\~/$HOME}
   case "$exp" in  # files that only exist at run time, after an install or after the user creates them
     "$HOME"/.claude/claude-config.repo|"$HOME"/.claude/backups/*|"$HOME"/.claude/cheat-buttons.json|"$HOME"/.claude/routines/*|"$HOME"/.claude/paralel|"$HOME"/.claude/paralel/*|"$HOME"/.claude/autonomy.off|"$HOME"/.claude/autonomy/*) continue;;
+    # optional files that the user makes, example names of the docs, and the sample commands of the Setup Map page
+    "$HOME"/.claude/mem-free.apps|"$HOME"/.claude/mem-free.keep|"$HOME"/Projects/my-profile|"$HOME"/Projects/my-profile/*|"$HOME"/.claude/start-work.d/tracker.md|"$HOME"/.claude/loops.log|"$HOME"/.claude/guards) continue;;
   esac
   [ -e "$exp" ] || f WARN stale-path "${file#"$ROOT"/}: $path does not exist"
 done < <(grep -o -H -E '~/(\.claude|Projects)/[A-Za-z0-9_./-]+' $files 2>/dev/null | sed 's/:/\t/' | sed -E 's/[.,;:)]+$//' | sort -u)
@@ -198,5 +200,68 @@ if [ -d "$STORE" ]; then
     [ -n "$fresh" ] || f INFO mod-use "$name wrote nothing to its store in $IDLE days: is it still necessary?"
   done
 else f INFO mod-use "no store folder $STORE: the audit cannot tell which mods do work"; fi
+
+# 10. memory files against the setup
+# A session loads only the memory folder of its own project path. This part finds what a script can find:
+# a folder that no session loads, index drift, a dead link, and a name of a setup part that does not exist.
+# A memory that contradicts or repeats the setup needs judgement: that is step 3 of SKILL.md.
+# SETUP_AUDIT_MEMORY replaces the folder ~/.claude/projects.
+MEMROOT="${SETUP_AUDIT_MEMORY:-$HOME/.claude/projects}"
+# mem_project <folder name> <folder>: 0 when the project path of a memory folder exists.
+# The folder name is the path with each character that is not a letter or a digit as "-".
+# First ask the session files of the folder for a cwd that gives this name. If none does, walk the disk:
+# each part of the name is one folder, or some parts with one unknown character between them are one folder.
+mem_walk() {  # mem_walk <path> <index into MEM_T>
+  local path=$1 i=$2 j pat="" first=1 m
+  [ "$i" -ge "${#MEM_T[@]}" ] && return 0
+  for ((j = i; j < ${#MEM_T[@]}; j++)); do
+    if [ "$first" = 1 ]; then pat=${MEM_T[j]}; first=0; else pat="$pat?${MEM_T[j]}"; fi
+    [ -n "$pat" ] || continue
+    # shellcheck disable=SC2231  # the pattern must expand
+    for m in "$path"/$pat; do
+      [ -d "$m" ] && mem_walk "$m" $((j + 1)) && return 0
+    done
+  done
+  return 1
+}
+mem_project() {
+  local enc=$1 pd=$2 c
+  while IFS= read -r c; do
+    [ "$(printf '%s' "$c" | sed 's/[^A-Za-z0-9]/-/g')" = "$enc" ] || continue
+    [ -d "$c" ]; return
+  done < <(grep -h -m1 -o '"cwd":"[^"]*"' "$pd"/*.jsonl 2>/dev/null | sed 's/^"cwd":"//; s/"$//' | sort -u)
+  IFS=- read -ra MEM_T <<<"${enc#-}"
+  (shopt -s dotglob; mem_walk "" 0)
+}
+if [ -d "$MEMROOT" ]; then
+  for md in "$MEMROOT"/*/memory/; do
+    [ -d "$md" ] || continue
+    pd=${md%/memory/}
+    name=$(basename "$pd" | sed -E 's/^-Users-[^-]+-//')
+    n=$(find "$md" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
+    [ "$n" -gt 0 ] || continue
+    if ! mem_project "$(basename "$pd")" "$pd"; then
+      f WARN memory-orphan "$name: $n memory files, but the project path does not exist, so no session loads them"
+    fi
+    idx="${md}MEMORY.md"
+    for m in "$md"*.md; do
+      b=$(basename "$m")
+      [ "$b" = MEMORY.md ] && continue
+      { [ -f "$idx" ] && grep -qF "($b)" "$idx"; } || f INFO memory-index "$name: $b has no line in MEMORY.md"
+      while read -r l; do
+        [ -f "$md$l.md" ] || f INFO memory-link "$name: $b links to [[$l]], which does not exist"
+      done < <(grep -oE '\[\[[A-Za-z0-9][A-Za-z0-9_.-]*\]\]' "$m" | tr -d '[]' | sort -u)
+      # shellcheck disable=SC2088  # the tilde is text to find, not a path to expand
+      while read -r p; do
+        [ -e "${p/#\~/$HOME}" ] || f WARN memory-stale "$name: $b names $p, which does not exist"
+      done < <(grep -oE '~/\.claude/(skills|mods|hooks|agents|scripts)/[A-Za-z0-9_.-]+' "$m" | sed -E 's/[.]+$//' | sort -u)
+    done
+    if [ -f "$idx" ]; then
+      while read -r l; do
+        [ -f "$md$l" ] || f INFO memory-index "$name: MEMORY.md has a line for $l, which does not exist"
+      done < <(grep -oE '\]\([A-Za-z0-9_.-]+\.md\)' "$idx" | sed 's/^](//; s/)$//' | sort -u)
+    fi
+  done
+fi
 
 [ "$ERRORS" -eq 0 ] && exit 0 || exit 1

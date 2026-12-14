@@ -1,6 +1,6 @@
 ---
 name: paralel
-description: Run work in parallel without collisions. The coordinator plans first — one new session per ticket or unique task by default — sized to free memory. Each session runs sized agents (haiku, sonnet, opus + effort) on sub-branches, with a reviewer per sub-branch and worktree cleanup. Use for "/paralel", "/parallel", "/start-agents-dev", "do it in parallel", "dispatch this", "agent for this", "keep spawning agents", "fan out", "spawn sessions and subagents", or an epic or several tickets.
+description: Run work in parallel without collisions. The coordinator plans first — one new session per ticket or unique task by default — sized to free memory. Each session runs sized agents (sonnet, opus + effort; never haiku) on sub-branches, with a reviewer per sub-branch and worktree cleanup. Use for "/paralel", "/parallel", "/start-agents-dev", "do it in parallel", "dispatch this", "agent for this", "keep spawning agents", "fan out", "spawn sessions and subagents", or an epic or several tickets.
 argument-hint: "<task, ticket id(s) or URL, or epic> [sessions=N | single] | status"
 ---
 
@@ -41,7 +41,7 @@ The user manages **one** session: this one. Lane sessions are internal and finis
 ## Core loop
 
 1. **Size cheaply, yourself:** fetch the ticket, one `gh pr view`, or one grep. Do not read the codebase.
-2. **Pick the lowest model tier that fits and its effort** (`haiku`/`low`, `sonnet`/`medium`, `opus`/`high`), with a one-clause reason. Size each subtask on its own.
+2. **Pick the lowest model tier that fits and its effort** (`sonnet`/`low`, `sonnet`/`medium`, `opus`/`high`; never `haiku`), with a one-clause reason. Size each subtask on its own.
 3. **Place it:** a code task goes on a sub-branch. An agent on the same ticket gets a `SendMessage`. Parallel agents get disjoint paths.
 4. **Spawn** with `Agent`, `run_in_background: true`, an explicit `model`, an explicit `effort` and the prompt template.
 5. **Tell the user in one line** (what, model and effort, branch, why). Take the next request.

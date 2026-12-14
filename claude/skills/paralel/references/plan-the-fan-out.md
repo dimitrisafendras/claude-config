@@ -78,7 +78,7 @@ Plan: 2 sessions now, 1 queued (room 2, free 41%)
 lane A  web   TICKET-1             new session [sonnet]  env start-web-dev · check "pnpm test web" · 2 agents (sonnet/medium, sonnet/medium)
 lane B  api   TICKET-3             new session [opus]    no env · 1 agent  (opus/high)
 lane C  web   TICKET-2             queued (room)  starts when A ends
-here    TICKET-4 (status move)     this session  1 agent  (haiku/low)
+here    TICKET-4 (status move)     this session  1 agent  (sonnet/low)
 why: one session per ticket; TICKET-2 waits for memory; TICKET-4 is trivial.
 ```
 

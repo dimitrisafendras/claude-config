@@ -1,7 +1,7 @@
 ---
 name: cleanup
 description: Remove dead git worktrees and archive finished Claude Code sessions without losing work. It removes only clean, pushed worktrees whose PR merged or closed, deletes merged local branches, archives (never deletes) idle sessions, and reports what it kept and why. Use for "/cleanup", "clean up worktrees", "clean up old sessions", "free disk", or a long worktree list.
-model: haiku
+model: sonnet
 effort: low
 ---
 

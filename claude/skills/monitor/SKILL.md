@@ -2,7 +2,7 @@
 name: monitor
 description: One view of everything that runs and waits, read-only: your sessions and agents, open PRs with CI state, deploys in flight, merged work not yet closed in the ticket tracker. Use for "/monitor", "status", "what is running", "what is waiting on me", "how are my PRs", "is it done".
 argument-hint: "[repo] (optional, limits the view)"
-model: haiku
+model: sonnet
 effort: low
 ---
 

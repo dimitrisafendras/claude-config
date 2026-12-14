@@ -35,7 +35,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 - The same check is red after 3 fix tries, or the deploy fails after 3 fix tries.
 - A reviewer asks for a change that contradicts the ticket.
 - Only an admin merge passes the branch protection, and the files of the repository do not permit it.
-- A message to other people, a sign-in that only I can do, or a safety rule or permission check of Claude Code that stops the step.
+- A message to other people, a sign-in that only I can do (a password, a code, an account choice or a consent screen), or a safety rule or permission check of Claude Code that stops the step.
 
 **Decide and record.** Never ask. Write one decision record with `bash ~/.claude/decisions.sh add ...`, then resolve it at once with the option you took (`decisions.sh resolve <id> <option>`), and continue.
 
@@ -49,6 +49,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 | A staging URL or a board status name is not found | Use the value of the active profile. If there is none, record it and go on with the next ticket |
 | A session is finished, or its worktree is merged | Archive the session. Remove the worktree |
 | A question has no answer at its deadline, and the step can be undone | Take the default |
+| A sign-in page has a Microsoft OAuth button, and one click completes the sign-in | Click it and continue. Stop when a password, a code or a consent screen comes |
 
 ## What the mods enforce
 
@@ -61,12 +62,19 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 | memory-governor | Refuses a new agent or a heavy Bash job when memory is low. Drops an automatic prompt at the daily cap of 1000 turns | Start fewer lanes. Wait or free memory (`/memgov free`). The cap resets at local midnight |
 | repo-guard | Warns on an edit in a dirty main checkout, or on a branch over 20 commits behind. Refuses `git commit` on the default branch. Refuses a push of a `claude/` branch where the repo forbids it | Make a branch or worktree. Rebase. Rename the branch |
 | verify-gate | Runs the check after a turn that edits files. A failing check starts another turn (3 tries, then it stops) | Set the check first with `mcp__verify-gate__set`. Fix the code, not the check |
-| browser-keeper | Stops on a sign-in page. Adds a repair hint to a failed browser call. Tells you to stop after 3 equal failures | Ask me to sign in. Never type credentials |
+| browser-keeper | Stops on a sign-in page. Adds a repair hint to a failed browser call. Tells you to stop after 3 equal failures | Ask me to sign in. Never type credentials. Exception: Microsoft OAuth that one click completes |
 | skill-router | Adds one line that names the skill that matches my prompt | Load that skill with the Skill tool before you act |
 | ship | Refuses the default branch and files that look like secrets | `git switch -c <name>`. Move the secret out of the repo |
 | automodel | Sets the model and effort for each turn | Use `/model`. A model that I set stays |
 | fail-hints, session-relay, connect-doctor, context-keeper | Add one line: a repair hint, a message that was not delivered, an MCP server that needs a sign-in, the task state after a compaction | Read the line. Do not assume a message was read |
 | custom-themes, status-pane, cheatsheet | Show a theme, a pane, a status line or a button row. They change no call | Nothing |
+
+## Standing rules
+
+- Never use Haiku: not for a session, an agent or a workflow step. The smallest model is Sonnet.
+- Use Fable only for the task that I switch it on for. Never start a session, an agent or a workflow on Fable unless I ask.
+- Never comment on, edit, reassign or take over the tickets, PRs or branches of other people. Report them.
+- In a checkout that other sessions also edit, stage only the paths that you name. Never use `git add -A`.
 
 ## Memory
 

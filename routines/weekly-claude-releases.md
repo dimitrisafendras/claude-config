@@ -2,7 +2,7 @@
 name: weekly-claude-releases
 description: Weekly. Adds the big Claude features and workflow changes of the last 7 days to docs/claude-releases.md, logs the improvements that were merged to this setup, republishes its artifact (Releases, Improvements and Proposals tabs), writes update proposals and upkeep findings for this setup, and opens or updates one PR on the branch docs/claude-releases. Never merges.
 schedule: "0 10 * * 1"   # 10:00 every Monday, local time
-skills: [artifact-design, setup-audit]
+skills: [setup-audit]
 ---
 
 You run alone on Monday morning. Nobody watches. Keep the Claude releases digest current.

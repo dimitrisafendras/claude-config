@@ -19,7 +19,7 @@ Prove that a change works in the user's real Chrome, not only in the tests. Chan
    - No plan: test the main path of the change, and say so in the report.
    Write the plan as numbered steps, each with one expected result.
 3. **Open the URL.** `navigate` in your tab. Then `read_page` and `read_console_messages`. A 200 status does not prove that the page works.
-4. **Sign-in.** If a sign-in page comes up, name its host. On a local development host (`localhost`, `127.0.0.1`, `*.localhost`, `*.test`), use the project's seeded test account from its own docs or fixtures. On any other host, ask the user to sign in in that tab, and wait. Never type a real password, payment data or a one-time code.
+4. **Sign-in.** If a sign-in page comes up, name its host. On a local development host (`localhost`, `127.0.0.1`, `*.localhost`, `*.test`), use the project's seeded test account from its own docs or fixtures. On any other host, ask the user to sign in in that tab, and wait. Exception: a Microsoft OAuth button that one click completes, with no password and no code (`CLAUDE.md`, "Stop or decide"). Never type a real password, payment data or a one-time code.
 5. **Do each step.** Prefer `find` and `read_page` refs over screen coordinates. After each step:
    - Check the expected result with `read_page` or `get_page_text`.
    - Read `read_console_messages` (errors only) and `read_network_requests` (4xx and 5xx).

@@ -2,8 +2,8 @@
 
 Two ways of wasting money pull against each other here:
 
-- **Running everything on the top model.** Moving a ticket's status, checking CI or renaming a file on Opus costs many times what Haiku would, for the same result.
-- **Running hard work on a small model.** An auth change or a cross-service design done on Haiku comes back wrong. You pay for it again at a higher tier, plus the time it took to notice.
+- **Running everything on the top model.** Moving a ticket's status, checking CI or renaming a file on Opus costs many times what Sonnet at low effort would, for the same result.
+- **Running hard work on a small model.** An auth change or a cross-service design done on a small model at low effort comes back wrong. You pay for it again at a higher tier, plus the time it took to notice.
 
 So each task is sized once, up front, with a written reason, and matched to the model that fits.
 

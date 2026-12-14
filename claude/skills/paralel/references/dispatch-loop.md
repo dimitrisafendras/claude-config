@@ -32,7 +32,7 @@ A     TICKET-1     session   feature/ask-ai · draft #580    [opus/high] --adr r
                                                             [sonnet/medium] --ui merged, removed
 B     TICKET-3     session   feature/recall · #581          [sonnet/medium] --api merged, removed merged
 C     TICKET-2     queued    —                              —                                     waits for memory
-here  TICKET-4     this      —                              [haiku/low] status move               done
+here  TICKET-4     this      —                              [sonnet/low] status move              done
 ```
 
 State is one of: queued, running, review, ready, merged, verified, blocked, failed, done. Write the ledger file (`keep-it-running.md`, 2) before you print the table. Agents show model and effort, sub-branch suffix and result. A cell comes from a verified fact (`gh pr view`, the lane's report that you checked), never from a guess. A lane you have not heard from keeps its last state and shows `no report`.

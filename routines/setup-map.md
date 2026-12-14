@@ -2,7 +2,7 @@
 name: setup-map
 description: Weekly. Rebuilds the Setup Map page of the core with the generator script claude/scripts/setup-map.sh and republishes its artifact. Stops with one line when the generator is not installed.
 schedule: "30 11 * * 1"   # 11:30 every Monday, local time
-skills: [artifact-design]
+skills: []
 ---
 
 You run alone on Monday morning. Nobody watches. Keep the Setup Map page current.
