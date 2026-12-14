@@ -8,7 +8,7 @@
 # What it syncs (the desktop app preferences are not here: only Claude can read them, see the sync-prefs skill):
 #   settings.json   a fixed list of keys -> claude/settings.json. The permissions and the plugins of the profile's own
 #                   marketplace -> profiles/<profile>/settings.json (they can name company repos).
-#   copied files    cheat-buttons.json, projects.conf, work-monitor-url, cheat-sheet-url -> profiles/<profile>/
+#   copied files    cheat-buttons.json, projects.conf, cheat-sheet-url -> profiles/<profile>/
 #   button row      cheat-buttons.json (the quick skill bar) -> the repo defaults: mods/cheatsheet/cheat-buttons.example.json,
 #                   profiles/example/cheat-buttons.json and DEFAULT_BUTTONS in mods/cheatsheet/hooks/register.tsx.
 #                   This part needs no profile. Without a local cheat-buttons.json the defaults stay as they are.
@@ -114,7 +114,7 @@ if [ -n "$PDIR" ]; then
     note "changed: profiles/$PROFILE/settings.json (permissions or plugins of the profile)"
     [ "$MODE" = apply ] && jq . "$T/prof" > "$PDIR/settings.json.tmp" && mv "$PDIR/settings.json.tmp" "$PDIR/settings.json"
   fi
-  for f in cheat-buttons.json projects.conf work-monitor-url cheat-sheet-url; do
+  for f in cheat-buttons.json projects.conf cheat-sheet-url; do
     [ -f "$D/$f" ] || continue
     if [ -f "$PDIR/$f" ] && cmp -s "$D/$f" "$PDIR/$f"; then continue; fi
     note "changed: profiles/$PROFILE/$f"

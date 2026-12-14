@@ -9,8 +9,11 @@
 #                                      A template (project-daily, project-morning) gives no task: one task for each project
 #                                      uses it (routines/README.md, "One routine per project").
 #   routines-sync.sh check <file>      compare the tasks in <file> with the list. <file> has one task for each line:
-#                                      name[<TAB>cron[<TAB>prompt]]   (what list_scheduled_tasks returns; cron and prompt may be left out)
-#                                      Prints "ok", "missing", "drifted" or "extra" with the name, and the reason for the last two.
+#                                      name[<TAB>cron[<TAB>prompt[<TAB>off]]]   (what list_scheduled_tasks returns; cron and prompt may be
+#                                      left out; the fourth column is "off" for a task that is not enabled)
+#                                      Prints "ok", "missing", "drifted", "paused" or "extra" with the name, and the reason for
+#                                      "drifted" and "extra". A paused task does not run, but a person can pause one on purpose,
+#                                      so "paused" does not change the exit code.
 #                                      A task of a project (daily-<folder>, morning-<folder>) is not "extra".
 #                                      Exit 0 when no task is missing or drifted, else 1.
 # ROUTINES_DIR replaces the routines folder (default: routines/ of the repo that holds this script, else ~/.claude/routines).
@@ -65,17 +68,19 @@ for ln in open(f, encoding='utf-8', errors='replace'):
     ln = ln.rstrip('\r\n')
     if not ln.strip() or ln.lstrip().startswith('#'): continue
     c = ln.split('\t')
-    have[c[0].strip()] = (' '.join(c[1].split()) if len(c) > 1 else None, ' '.join(c[2].split()) if len(c) > 2 else None)
+    have[c[0].strip()] = (' '.join(c[1].split()) if len(c) > 1 else None, ' '.join(c[2].split()) if len(c) > 2 else None,
+                          len(c) > 3 and c[3].strip().lower() == 'off')
 bad = 0
 for n, cron, pr in want:
     if n not in have:
         print('missing\t%s\t%s' % (n, cron)); bad = 1; continue
-    hc, hp = have[n]
+    hc, hp, off = have[n]
     why = []
     if hc is not None and hc != cron: why.append('schedule is "%s", the routine says "%s"' % (hc, cron))
     if hp is not None and hp != pr: why.append('prompt is not the one line "%s"' % pr)
     if why: print('drifted\t%s\t%s' % (n, '; '.join(why))); bad = 1
-    else: print('ok\t%s' % n)
+    if off: print('paused\t%s\tthe task is not enabled, so it does not run' % n)
+    elif not why: print('ok\t%s' % n)
 names = {n for n, _, _ in want}
 for n in sorted(have):
     if n in names or n.startswith(('daily-', 'morning-')): continue

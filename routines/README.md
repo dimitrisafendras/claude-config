@@ -17,6 +17,10 @@ Rules for every routine:
 
 Nobody answers a prompt in a scheduled run, so a prompt stalls the run. In the desktop app each scheduled task has its own permission mode: set it when you create or edit the task, then press **Run now** once and choose "always allow" for the prompts that the routine needs. Later runs skip them.
 
+The sign of a stalled run: the task's Runs pane shows the run as "stopped", the loop has no stamp in `autonomy.sh status` ("never", or an old time), and no report file exists. The usual cause is a task in the permission mode "Default" with no folder: it runs in a folder that the app made, so its first `bash ~/.claude/...` call asks, and waits until the app stops the run. A task that a session in Auto mode creates is saved in Auto mode. A task made in another mode needs **Edit** on its page: only a person can change the mode and the folder of a task.
+
+`loop-health` reports each task that is missing, drifted, paused or stalled, one time each week. `/start-work` does the task check each morning (its stage 1, step 3), so a task that is gone is found on the same day.
+
 Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read only from `~/.claude/settings.json` or `--settings`, so it would also deny the prompts of your own sessions. A routine that runs with `claude -p` can use `--permission-prompts none` instead.
 
 | Routine | Schedule | Skills | What it does |
@@ -28,7 +32,7 @@ Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read on
 | `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (3 tries at most per PR); hands the ready PRs to ci-watch to merge on green; writes a decision record for each other PR |
 | `weekly-setup-audit` | 09:15 every Monday | `setup-audit` | Audits this repo and reports; changes nothing |
 | `weekly-claude-releases` | 10:00 every Monday | `artifact-design` | Adds the big Claude features and workflow changes of the last 7 days to `docs/claude-releases.md`, logs the merged improvements to `docs/claude-releases-improvements.md`, republishes its artifact (three tabs), writes update proposals and upkeep findings (old skills, retired names, old models) to `docs/claude-releases-proposals.md`, and opens one PR on `docs/claude-releases`; never merges |
-| `loop-health` | 11:00 every Monday | `autonomy` | Reads `autonomy.sh status` and lists each loop that never ran or did not run within twice its period; writes a decision record or a needs-you line for each; reports each scheduled task that is missing or that differs from the repo (`routines-sync.sh check`); changes nothing else |
+| `loop-health` | 11:00 every Monday | `autonomy` | Reads `autonomy.sh status` and lists each loop that never ran or did not run within twice its period; writes a decision record or a needs-you line for each; reports each scheduled task that is missing, paused or stalled, or that differs from the repo (`routines-sync.sh check`); changes nothing else |
 | `setup-map` | 11:30 every Monday | `artifact-design` | Runs the generator `claude/scripts/setup-map.sh` with an empty profile when it exists and republishes the Setup Map artifact (URL in `docs/setup-map-url`), so the page holds the core only; else stops with one line |
 | `memory-review` | 12:30 every Monday | none | Reads each memory file under `~/.claude/projects` and reports the entries that are stale, duplicate, contradictory or that belong in the setup; writes one decision record when a correction is necessary; changes no memory file |
 | `prefs-sync` | 19:00 every day | `sync-prefs` | Sends changed local preferences to the repo as one PR on `prefs/sync`; never merges |
@@ -44,7 +48,7 @@ Only the scheduled-tasks tool of the desktop app can create a task. `claude/scri
 1. Run `bash ~/.claude/routines-sync.sh list`. Each line is `name<TAB>cron<TAB>prompt`. A routine with two times gives two lines, `<name>` and `<name>-2`. The templates (`project-daily`, `project-morning`) give none: they need one task for each project (next section).
 2. For each line, create one scheduled task with the `scheduled-tasks` tool (`create_scheduled_task`): the name, the cron line, and the prompt exactly as printed. Do not paste the routine text into the task.
 3. Press **Run now** once for each task and choose "always allow" for the prompts that it needs (see "Permission prompts in a run").
-4. Check: write the installed tasks to a file, one line each, `name<TAB>cron<TAB>prompt` (what `list_scheduled_tasks` returns), and run `bash ~/.claude/routines-sync.sh check <file>`. It prints `ok`, `missing`, `drifted` or `extra` for each task and exits 1 when a task is missing or drifted. The `loop-health` routine does the same check every Monday and puts each missing or drifted task in its report.
+4. Check: write the installed tasks to a file, one line each, `name<TAB>cron<TAB>prompt` (what `list_scheduled_tasks` returns), and run `bash ~/.claude/routines-sync.sh check <file>`. Add a fourth column `off` for a task that is not enabled. It prints `ok`, `missing`, `drifted`, `paused` or `extra` for each task and exits 1 when a task is missing or drifted. The `loop-health` routine does the same check every Monday and puts each missing or drifted task in its report.
 
 ## One routine per project
 

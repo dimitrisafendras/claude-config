@@ -9,7 +9,7 @@ This folder is a small example to copy. Keep your real profile in a private repo
 | Rules | `profile.md` | Linked to `~/.claude/profile.md`; the core `CLAUDE.md` imports it. Your organization's rules for every project |
 | Permissions and plugins | `settings.json` | Merged into `~/.claude/settings.json` after the core settings; the permission lists are joined |
 | Projects | `projects.conf` | Surfaces and roles of your projects (`<folder> <surfaces> [board]`); copied once to `~/.claude/`, yours to edit |
-| Pages | `work-monitor-url`, `cheat-sheet-url`, `cheat-buttons.json` | The Work Monitor and cheat sheet artifacts, and the button row; copied once to `~/.claude/` |
+| Pages | `cheat-sheet-url`, `cheat-buttons.json` | The cheat sheet artifact and the button row; copied once to `~/.claude/`. The Work Monitor needs no file: `/start-work` makes one artifact for each day and deletes it when the day is done |
 | Extra sources | `start-work.d/*.md` | One file per source for `/start-work` (a ticket board, an error tracker): how to check its connection, collect rows, classify them |
 | Skills | `skills/*/SKILL.md` | Skills that only your projects need; linked into `~/.claude/skills/` |
 | Mods | `mods/*/` with `.claude-plugin/marketplace.json` | Mods that only your projects need; `./install.sh --mods` installs them from the profile's own marketplace |

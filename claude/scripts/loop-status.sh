@@ -76,7 +76,8 @@ from datetime import datetime, timezone
 d, now = sys.argv[1], int(sys.argv[2])
 def age(ts):
     try:
-        t = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+        # ops-board writes milliseconds ("...:29.375Z"); the scripts do not.
+        t = datetime.strptime(ts.split(".")[0].rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
     except Exception:
         return "unknown"
     s = max(0, now - int(t))

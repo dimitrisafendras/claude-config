@@ -12,7 +12,10 @@ A web lane (dev server) and a mobile lane (simulator, Metro) are heavy. A backen
 
 ## Claim before you start
 
-For each row of the lane, run `bash ~/.claude/claims.sh claim <board>:<ticket> --owner <lane name> --note "<title>"` before `start_session`. The key is the board name of the extra source file and the ticket id. A row that returns exit 1 is not in the lane: another session owns it. Name that owner in the plan and start the lane with the other rows. If `start_session` fails, release the claims of that lane at once. The lane renews each claim and releases it at the end (`paralel`, `lane-loop.md`, "Register the lane").
+The lane takes the claim, not the coordinator. The tool `mcp__ops-board__lane` claims with the id of the lane session as the owner, so a claim that the coordinator took under another name makes the tool refuse the lane, and the lane then has no ledger row.
+
+- With the `ops-board` mod: for each row of the lane, run `bash ~/.claude/claims.sh check <board>:<ticket>` before `start_session`. The key is the board name of the extra source file and the ticket id. Exit 1 means another session owns the row: it is not in the lane. Name that owner in the plan and start the lane with the other rows. Take no claim and name no owner in the brief. The first step of the lane is `mcp__ops-board__lane` with `claim` (`paralel`, `lane-loop.md`, "Register the lane").
+- Without the mod: run `bash ~/.claude/claims.sh claim <board>:<ticket> --owner <lane name> --note "<title>"` before `start_session`, and give the lane that owner name in the brief. If `start_session` fails, release the claims of that lane at once. The lane renews each claim and releases it at the end.
 
 ## Start each lane
 
@@ -35,4 +38,15 @@ The brief holds:
 - Relay the user's reorders or drops to the session that owns the row, with `SendMessage` to its `local_…` id.
 - A lane decides by `~/.claude/CLAUDE.md`, "Stop or decide". Show its open decision records to the user.
 - A shared contract (`libs/`, an API used by two lanes): change it first in its own PR from the coordinator, then tell the lanes when it merges. No lane edits it.
-- If `start_session` is refused, say so and run the lanes one at a time in this session, most urgent first.
+- If `start_session` is refused, say so and do the rows as "No session tool" says.
+
+## No session tool
+
+A session that a schedule started has no `start_session` tool. A turn that an automatic event started can have the tool, and the app then refuses the start. In the two cases this session is the lane, so the day does not wait for a person:
+
+1. Take the first dispatchable row. Run `bash ~/.claude/autonomy.sh check` and `bash ~/.claude/mem-budget.sh`; stop at a failure of one of them.
+2. Run the lane loop for that one ticket in this session, as `/autonomy run lane <ticket>` does: the claim (`mcp__ops-board__lane` with `claim`, else `claims.sh claim` with this session as the owner), then the dispatcher of the project with `single` (work, PR, reviewer, CI fixes, merge turn, deploy check, staging verify, close, cleanup). `ci-watch` starts each later turn in this session.
+3. Write the row states to the Work Monitor, because this session is also the coordinator.
+4. When the row ends `done` or `needs-you`, take the next row. Never two rows at the same time: one session holds one checkout of work.
+
+Start the lane loop only after the plan and the report of the day are written, so a stop in a row loses neither.
