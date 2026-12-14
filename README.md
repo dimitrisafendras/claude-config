@@ -92,7 +92,7 @@ Each file in `~/.claude/start-work.d/` is one source (a ticket board, an error t
 
 1. Make a private repo, for example `my-profile`, and copy `profiles/example/` into its root. Remove what is not yours. Its README says what goes in a profile and what stays in the core.
 2. Keep the same layout: `profile.md` (rules for `CLAUDE.md`), `settings.json` (extra permissions and plugins), `projects.conf`, `skills/`, `start-work.d/` (extra sources), `mods/` with its own `.claude-plugin/marketplace.json` (give it a name of its own), optional `sync.sh` and `docs/`.
-3. `./install.sh --profile ~/Projects/my-profile`. Files you edit later (`projects.conf`, `work-monitor-url`, `cheat-sheet-url`, `cheat-buttons.json`) are copied once and never overwritten.
+3. `./install.sh --profile ~/Projects/my-profile`. Files you edit later (`projects.conf`, `cheat-sheet-url`, `cheat-buttons.json`) are copied once and never overwritten.
 4. `--no-profile` returns to the core and removes the profile's links. It leaves the copied files in `~/.claude/`, like `projects.conf`.
 5. A profile inside this repo also works (`profiles/<yours>/`, installed by name), for a private fork.
 
