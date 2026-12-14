@@ -650,6 +650,44 @@ test('autoMerge: a draft, a PR of someone else, a block and requested changes on
   expect(w.prompts[0]).toContain('every auto-merge condition holds')
 })
 
+test('autoMerge: a green PR that only a branch rule blocks gets one turn for each head commit, with the repo files as the rule', async ($, on) => {
+  const w = world(on)
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  const blocked = { ...GREEN, mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', headRefOid: 'aaa111' }
+  w.gh.pr = blocked
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  const turn = w.prompts[0] ?? ''
+  expect(turn).toContain('ci-watch: o/r#5 is green')
+  expect(turn).toContain('mergeStateStatus is BLOCKED')
+  expect(turn).toContain("Read the repo's CLAUDE.md and AGENTS.md")
+  expect(turn).toContain('Add no flag that the files do not name')
+  expect(turn).toContain('do not merge and do not work around the branch rule')
+  expect(turn).not.toContain('--admin')
+  expect(turn).toContain('ci-watch-o-r-5-merge-held')
+  expect(w.toasts.at(-1)).toContain('o/r#5 is green; ci-watch does not merge it: mergeStateStatus is BLOCKED, not CLEAN')
+  expect(w.events.map(e => e.event).slice(-2)).toEqual(['hold', 'rule-turn-started'])
+  const holds = () => w.events.filter(e => e.event === 'hold').length
+  expect(holds()).toBe(1)
+
+  // A check runs again on the same head commit: the same hold says nothing a second time.
+  w.gh.pr = { ...PENDING, headRefOid: 'aaa111' }
+  await check($, w)
+  w.gh.pr = blocked
+  await check($, w)
+  expect(w.prompts.length).toBe(1)
+  expect(holds()).toBe(1)
+
+  // A new head commit: one more turn.
+  w.gh.pr = { ...PENDING, headRefOid: 'bbb222' }
+  await check($, w)
+  w.gh.pr = { ...blocked, headRefOid: 'bbb222' }
+  await check($, w)
+  expect(w.prompts.length).toBe(2)
+  expect(holds()).toBe(2)
+})
+
 test('autoMerge: no merge rule file; a repo with squash off gets --merge; an unknown repo method, or a production release, holds the merge', async ($, on) => {
   const w = world(on)
   w.repo = { squashMergeAllowed: false, mergeCommitAllowed: true, rebaseMergeAllowed: true }
