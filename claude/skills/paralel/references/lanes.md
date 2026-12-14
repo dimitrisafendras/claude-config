@@ -125,3 +125,28 @@ Start the lanes only after the plan and the report of the day are written, so a 
 | A monitor write fails with a version conflict | Read the document again and write the checked values again. |
 | A sign-in page stops a staging check | A Microsoft OAuth button that one click completes: click it. A password, a code or a consent screen: `needs-you`. |
 | The ticket changes while a lane works (status or assignee changed by a person) | Stop that lane, release the claim, and report. Never overwrite the work of another person. |
+
+## Splitting: what the main thread keeps and what goes to agents
+
+The main thread is the coordinator. It must stay light and free, so it can answer the person and read many reports. Split the work like this.
+
+| Work | Who | Model and effort |
+|---|---|---|
+| Plan, sizing, the order of rows, claims, board moves, monitor writes, the merge command, questions to the person, checking a report against `gh` | Main thread | The session's own |
+| A step of one or two tool calls (a `gh pr view`, one board move, one claim) | Main thread. An agent costs more than the step | none |
+| The work of a ticket (code, tests, PR) | One lane agent for each ticket | `opus`/`high` for a lane, `sonnet` for its workers (Nous policy) |
+| A domain review before a merge | One reviewer agent, never the author. Only for a change of behavior; a docs-only or mechanical change gets a self-review | `opus`/`high` |
+| A fix try for a red check | The lane agent of that ticket, in its worktree. Use `SendMessage` to it when it is alive: it keeps its context | as its lane |
+| A staging verify (a browser, the test plan, evidence on the ticket) | One verifier agent for each merged PR | `sonnet`/`medium` |
+| Cleanup of merged tickets (`make wt-reset`, worktree, local branch) | One cleanup agent for all merged tickets of a pass | `sonnet`/`low` |
+| Read-only research (a log, an error tracker, a long diff, what a hook does) | A research agent that answers in 15 lines or less | `sonnet`/`medium` |
+
+Rules for a good split:
+- **By independent files, then by ticket.** One lane for each ticket. Tickets that change the same files or the same screen run one after the other, not at the same time.
+- **Inside a lane**, workers get disjoint paths (at most 2 or 3 at the same time) and a reviewer checks each piece. A small ticket needs no workers: the lane does it.
+- **The main thread never reads a full diff, a full log or a long test output.** It asks the agent for a short report (the ticket, the PR, the head SHA, the gates and their results, what is unverified) and checks the facts with one cheap command.
+- **A new agent only when it saves something.** A follow-up on the same ticket goes to the live agent with `SendMessage`, not to a new one. A task of five tool calls or more, or with heavy output, goes to an agent.
+- **Memory and cost.** Start as many agents as `mem-budget.sh` allows, no more. Mechanical work uses the cheaper model. A test run is targeted, never the whole suite, unless CI cannot do it. Never Haiku.
+- **Batch the cheap reads.** `bash ~/.claude/pr-gates.sh <owner/repo>` gives the gates of every open PR and the deploy state of the last merged PRs in one table. Use it in place of many `gh` calls. Independent tool calls go in one message.
+- **Check a merge by the gates** (see `nous-paralel` for Nous): both required checks green on the exact head, the review verdict, no failed check. A `cancelled` deploy run that a newer run replaced is not a failure. Verify on the newest deploy that contains the merge commit.
+- **If the `Agent` tool is missing** in a session, the main thread does the steps one by one (see "No session tool").
