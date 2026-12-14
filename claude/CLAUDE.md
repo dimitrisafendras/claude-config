@@ -44,7 +44,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 | Two tickets change the same file | Do them in sequence |
 | 5 or more tickets, or low memory | Start fewer lanes. Queue the others |
 | A known flaky check is red | Run it again one time |
-| My own pull request is green and clean | Merge it. The one merge rule is in the `merge-when-green` skill |
+| My own pull request is green and clean | Merge it at once. I allow the automatic merge of each green pull request of mine, with no question and no go-ahead. When the checks are green in this turn, merge in this turn. When they still run, ci-watch merges at green. The one merge rule is in the `merge-when-green` skill |
 | The staging deploy is good and the test plan passed | Move the ticket, close it, clean up |
 | A staging URL or a board status name is not found | Use the value of the active profile. If there is none, record it and go on with the next ticket |
 | A session is finished, or its worktree is merged | Archive the session. Remove the worktree |
