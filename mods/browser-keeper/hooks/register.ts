@@ -52,7 +52,7 @@ export const PATTERNS: readonly BrowserPattern[] = [
 ]
 
 const SIGN_IN_HINT =
-  'This is a sign-in page. Stop. Ask the person to sign in on this page; do not type credentials; continue when they say it is done.'
+  'This is a sign-in page. Stop. Ask the person to sign in on this page; do not type credentials; continue when they say it is done. Exception: when the page has a Microsoft OAuth button ("Sign in with Microsoft") and one click completes the sign-in, click it and continue; stop when a password, a code or a consent screen comes.'
 const LOOP_HINT = 'the same call failed 3 times; stop retrying and report the error to the person.'
 const NOTIFY_EVERY_MS = 10 * 60_000
 const LOOP_WINDOW_MS = 2 * 60_000

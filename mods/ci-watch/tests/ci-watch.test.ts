@@ -411,15 +411,15 @@ test('the kill switch also holds the turns of loop off', { options: { loop: 'off
   expect(w.prompts[0]).not.toContain('fix try')
 })
 
-test('loop: the daily cap of 60 turns stores one decision record and resets at local midnight', async ($, on) => {
+test('loop: the daily cap of 1000 turns stores one decision record and resets at local midnight', async ($, on) => {
   const now = new Date(2026, 10, 25, 23, 50).getTime()
-  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 59 } } })
+  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 999 } } })
   w.gh.pr = redRun(777)
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
   await check($, w)
   expect(w.prompts.length).toBe(1)
-  expect(await list($)).toContain('60 of 60 automatic turns today')
+  expect(await list($)).toContain('1000 of 1000 automatic turns today')
 
   w.gh.pr = CONFLICT
   await check($, w)
@@ -436,7 +436,7 @@ test('loop: the daily cap of 60 turns stores one decision record and resets at l
   await w.clock.advance(15 * 60_000)
   expect(w.prompts.length).toBe(2)
   expect(w.prompts[1]).toContain('has merge conflicts')
-  expect(await list($)).toContain('1 of 60 automatic turns today')
+  expect(await list($)).toContain('1 of 1000 automatic turns today')
 })
 
 test('loop: the merge turn names the repo rule as final; a refused merge gets a decision record', async ($, on) => {
@@ -1186,22 +1186,22 @@ test('flakyChecks: a red check that is not on the list goes the normal way', { o
 
 test('turns: a prompt that another mod drops is no turn: the count goes back, one event, and the event waits', async ($, on) => {
   const w = world(on)
-  w.drop = 'daily cap reached: 60 of 60 automatic turns today'
+  w.drop = 'daily cap reached: 1000 of 1000 automatic turns today'
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
   await check($, w)
   await check($, w)
   expect(w.prompts).toEqual([])
-  expect(await list($)).toContain('loop on: 0 of 60 automatic turns today')
+  expect(await list($)).toContain('loop on: 0 of 1000 automatic turns today')
   const dropped = w.events.filter(x => x.event === 'prompt-dropped')
   expect(dropped.length).toBe(1)
-  expect(dropped[0]?.detail).toEqual({ reason: 'daily cap reached: 60 of 60 automatic turns today' })
+  expect(dropped[0]?.detail).toEqual({ reason: 'daily cap reached: 1000 of 1000 automatic turns today' })
 
   w.drop = undefined
   await check($, w)
   expect(w.prompts.length).toBe(1)
   expect(w.prompts[0]).toContain('fix try 1 of 3')
-  expect(await list($)).toContain('1 of 60 automatic turns today')
+  expect(await list($)).toContain('1 of 1000 automatic turns today')
   expect(w.events.at(-1)?.event).toBe('fix-try-started')
 })
 
@@ -1244,7 +1244,7 @@ test('decisions: ci-watch writes the records with decisions.sh and tells the mod
 
 test('decisions: the daily cap writes one record with decisions.sh; the kill switch writes none', async ($, on) => {
   const now = new Date(2026, 10, 25, 12, 0).getTime()
-  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 60 } } })
+  const w = world(on, { now, store: { 'loop/day': { day: dayOf(now), count: 1000 } } })
   w.script = true
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
