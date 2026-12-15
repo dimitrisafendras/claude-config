@@ -20,7 +20,7 @@ The loops run flows with no person in them. This skill shows them, stops them an
 
 ## Manual trigger
 
-Loops: `morning-prep`, `project-daily`, `sweep`, `config-loop`, `weekly-setup-audit`, `weekly-claude-releases`, `nightly-cleanup`, `prefs-sync`.
+Loops: `morning-prep`, `project-daily`, `sweep`, `config-loop`, `weekly-setup-audit`, `weekly-claude-releases`, `nightly-cleanup`, `repo-sync`.
 
 1. Run `bash ~/.claude/autonomy.sh run <loop>`. The script checks the kill switch, writes the stamp and prints the prompt of the loop.
 2. If the script refuses (kill switch on, unknown loop), say why and stop. Do not work around it.
@@ -40,7 +40,7 @@ A manual run ignores the schedule, not the kill switch and not the limits.
 
 ## Limits
 
-- At most 3 automatic fix tries for each PR. Then `needs-you` with a decision record.
+- At most 40 automatic fix tries for each PR (3 for a failed deploy). Then `needs-you` with a decision record.
 - Allowed with no approval in company repos: merge on green (the `merge-when-green` rule), staging deploy, staging verify.
 - Always manual, and shown only as a decision record: a production release (a release tag), a message to other people, money, secrets, sign-ins, destructive data actions.
 

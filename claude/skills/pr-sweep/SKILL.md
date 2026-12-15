@@ -19,7 +19,7 @@ Get every open PR of the user to "ready". Fix what is fixable. Leave the merge t
 - One worktree per PR branch under `.claude/worktrees/`. Do not switch a main checkout's branch. Do not touch other worktrees.
 - Do not poll CI in a sleep loop. If the tool `mcp__ci-watch__watch` exists (load it with ToolSearch), give it the PR. If not, run `gh pr checks <n> --watch` once, in the background.
 - Do not skip hooks or CI, and do not edit tests only to make them pass.
-- Stop only for a case of "Stop and ask" in `~/.claude/CLAUDE.md`, "Stop or decide": for example a conflict where two readings give different code, or a review comment that contradicts the ticket. Decide and record all else. A failing test of unclear cause gets the 3 fix tries for each PR first.
+- Stop only for a case of "Stop and ask" in `~/.claude/CLAUDE.md`, "Stop or decide": for example a conflict where two readings give different code, or a review comment that contradicts the ticket. Decide and record all else. A failing test of unclear cause gets the 40 fix tries for each PR first.
 
 ## Steps
 

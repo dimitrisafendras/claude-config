@@ -11,10 +11,12 @@ import { autoMergeDecision, isRuleBlockOnly, isSuperseded, type MergePr, type Me
 // that two watchers do not act on one PR. The green path does not change.
 //
 // Option `loop` (default `on`): the lane loop with no person in it.
-// - Fix tries: each automatic fix turn (red CI, conflict, failed deploy) counts
-//   in the store, at most 3 for each PR. The turn text says "fix try N of 3".
-//   A fourth failure starts one last turn: stop, write a decision record, mark
-//   the ticket needs-you.
+// - Fix tries: each automatic fix turn (red CI, conflict) counts in the store,
+//   at most 40 for each PR. The turn text says "fix try N of 40". The same red
+//   checks again do not stop the tries: the turn then asks for another approach.
+//   A failed deploy has its own count, at most 3, because each of its tries
+//   merges and deploys a follow-up PR. One more failure than the limit starts
+//   one last turn: stop, write a decision record, mark the ticket needs-you.
 // - Merge: a green PR with auto-merge on gets a merge turn (the `merge-when-green` skill).
 //   A refused `gh pr merge` (a repo rule, a deny rule) gets a note: final, write a decision record.
 // - Deploy watch: a merged PR stays on the list. ci-watch polls
@@ -132,7 +134,9 @@ const KEY_PREFIX = 'watch/'
 const PR_FIELDS =
   'statusCheckRollup,mergeable,mergeStateStatus,state,reviewDecision,url,title,baseRefName,mergeCommit,isDraft,author,headRefName,headRefOid,labels'
 const RUN_FIELDS = 'databaseId,status,conclusion,workflowName,name,url'
-export const MAX_TRIES = 3
+export const MAX_TRIES = 40
+/** Fix tries for a failed deploy: each one merges and deploys a follow-up PR, so the limit is low. */
+export const MAX_DEPLOY_TRIES = 3
 export const DAY_CAP = 1000
 const DEPLOY_GRACE_MS = 20 * 60_000
 /** The verify turn has this long to end, from the time ci-watch asked for it. */
@@ -169,10 +173,12 @@ type Entry = {
   merging?: boolean
   addedAt: number
   checkedAt?: number
-  /** Automatic fix turns started for this PR (red CI, conflict, failed deploy), at most MAX_TRIES. */
+  /** Automatic fix turns started for this PR (red CI, conflict), at most MAX_TRIES. */
   tries?: number
   /** The failed checks at the last fix turn (sorted names), to see a try that changed nothing. */
   failedNames?: string
+  /** Fix turns started for a failed deploy, at most MAX_DEPLOY_TRIES. A follow-up PR takes the count over. */
+  deployTries?: number
   /** How many fix turns in a row started with the same failed checks as the turn before. */
   same?: number
   /** True after the last turn (stop, decision record): no more fix turns. */
@@ -1048,18 +1054,15 @@ function lessonsText(e: Entry, n: number): string {
   )
 }
 
-function fixText(e: Entry, base: string, n: number): string {
-  return `${base} This is fix try ${n} of ${MAX_TRIES} for ${label(e)}.${lessonsText(e, n)}${nextNote(`CI watch: fix try ${n} of ${MAX_TRIES}`)}`
-}
+/** The same red checks at two fix turns in a row or more: the turn must not do the same fix again. */
+const repeatText = (same: number): string =>
+  same >= 2
+    ? ` The same checks failed at ${same + 1} turns in a row, so the cause is not found yet. Do not do an earlier fix again: reproduce the failure first, then use another approach.` +
+      ` Never skip, weaken or delete a check or a test to make it green.`
+    : ''
 
-/** The last turn when two fix tries in a row left the same checks red: more tries would change nothing. */
-async function stuckText($: $T, e: Entry, names: string, done: number, now: number): Promise<string> {
-  const rec = record(e, 'fix-tries', `${label(e)} has the same failed checks (${names}) after ${done} automatic fix tries. How to go on?`, ['a person fixes it', 'close the PR'], now)
-  return (
-    `ci-watch: ${label(e)} is red with the same failed checks (${names}) after ${done} automatic fix tries. The tries make no progress. Stop fixing it: make no more fix commits.` +
-    ` Add one entry to ${lessonsFile(e.repo)}: what the tries did and why they failed.` +
-    (await decide($, rec, e, `waits for a decision: no progress after ${done} fix tries`))
-  )
+function fixText(e: Entry, base: string, n: number, same = 0): string {
+  return `${base} This is fix try ${n} of ${MAX_TRIES} for ${label(e)}.${repeatText(same)}${lessonsText(e, n)}${nextNote(`CI watch: fix try ${n} of ${MAX_TRIES}`)}`
 }
 
 async function stopText($: $T, e: Entry, why: string, now: number): Promise<string> {
@@ -1141,9 +1144,9 @@ function deployFixText(e: Entry, run: Run, n: number): string {
   const wf = run.workflowName ?? run.name ?? 'deploy'
   const log = run.databaseId ? ` Fetch the failed log with \`gh run view ${run.databaseId} --log-failed -R ${e.repo}\`.` : ''
   return (
-    `ci-watch: the deploy of ${label(e)} failed: run "${wf}"${run.url ? ` ${run.url}` : ''}. This is fix try ${n} of ${MAX_TRIES}.${log}` +
+    `ci-watch: the deploy of ${label(e)} failed: run "${wf}"${run.url ? ` ${run.url}` : ''}. This is deploy fix try ${n} of ${MAX_DEPLOY_TRIES}.${log}` +
     ` Fix it on a new branch from the latest origin/${e.baseRefName ?? 'main'}, open a follow-up PR, and call mcp__ci-watch__watch` +
-    ` with that PR, auto_merge true and follows "${label(e)}".${nextNote(`deploy fix: try ${n} of ${MAX_TRIES}`)}`
+    ` with that PR, auto_merge true and follows "${label(e)}".${nextNote(`deploy fix: try ${n} of ${MAX_DEPLOY_TRIES}`)}`
   )
 }
 
@@ -1292,23 +1295,19 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
 
 /** A fix turn of the loop: counts the try, or after MAX_TRIES starts the last turn. False when the gate held it. */
 async function fixTurn($: $T, e: Entry, base: string, why: string, names?: string): Promise<boolean> {
-  if (e.gaveUp) {
+  // An entry from before 0.10.0 can have stopped at a lower limit: it goes on.
+  if (e.gaveUp && (e.tries ?? 0) >= MAX_TRIES) {
     $.ui.toast(`${label(e)} is ${why}; ci-watch stopped fixing it after ${MAX_TRIES} tries`)
     return true
   }
   const n = (e.tries ?? 0) + 1
   const now = await $.clock.now()
-  // The same checks red at two fix turns in a row after the first: the tries make no progress.
   const same = names !== undefined && names !== '' && names === e.failedNames ? (e.same ?? 0) + 1 : 0
-  const isStuck = same >= 2 && n <= MAX_TRIES
-  const text = isStuck
-    ? () => stuckText($, e, names ?? '', n - 1, now)
-    : n <= MAX_TRIES
-      ? fixText(e, base, n)
-      : () => stopText($, e, why, now)
+  const isOver = n > MAX_TRIES
+  const text = isOver ? () => stopText($, e, why, now) : fixText(e, base, n, same)
   if (!(await startTurn($, text, e))) return false
-  await save($, { ...e, tries: isStuck ? n - 1 : Math.min(n, MAX_TRIES), gaveUp: n > MAX_TRIES || isStuck, failedNames: names, same })
-  if (isStuck || n > MAX_TRIES) await emit($, 'hold', e, { reasons: [isStuck ? `no progress after ${n - 1} fix tries` : `${why} after ${MAX_TRIES} fix tries`], stop: true })
+  await save($, { ...e, tries: Math.min(n, MAX_TRIES), gaveUp: isOver, failedNames: names, same })
+  if (isOver) await emit($, 'hold', e, { reasons: [`${why} after ${MAX_TRIES} fix tries`], stop: true })
   else await emit($, 'fix-try-started', e, { try: n, of: MAX_TRIES, why, checks: names ?? null })
   return true
 }
@@ -1370,21 +1369,21 @@ async function pollDeploy($: $T, e: Entry): Promise<boolean> {
     }
     return true
   }
-  const n = (e.tries ?? 0) + 1
-  if (n <= MAX_TRIES) {
+  const n = (e.deployTries ?? 0) + 1
+  if (n <= MAX_DEPLOY_TRIES) {
     if (await startTurn($, deployFixText(e, run, n), e)) {
-      await save($, { ...e, checkedAt: now, phase: 'handed', tries: n })
-      await emit($, 'fix-try-started', e, { try: n, of: MAX_TRIES, why: 'deploy failed', run: run.databaseId ?? null })
+      await save($, { ...e, checkedAt: now, phase: 'handed', deployTries: n })
+      await emit($, 'fix-try-started', e, { try: n, of: MAX_DEPLOY_TRIES, why: 'deploy failed', run: run.databaseId ?? null })
     }
     return true
   }
-  const rec = record(e, 'deploy-failed', `the deploy of ${label(e)} still fails after ${MAX_TRIES} fix tries. How to go on?`, ['a person fixes it', 'revert the PR'], now)
+  const rec = record(e, 'deploy-failed', `the deploy of ${label(e)} still fails after ${MAX_DEPLOY_TRIES} fix tries. How to go on?`, ['a person fixes it', 'revert the PR'], now)
   const text = async () =>
-    `ci-watch: the deploy of ${label(e)} failed again after ${MAX_TRIES} automatic fix tries${run.url ? ` (${run.url})` : ''}. Stop fixing it.` +
-    (await decide($, rec, e, `waits for a decision: deploy failed after ${MAX_TRIES} fix tries`))
+    `ci-watch: the deploy of ${label(e)} failed again after ${MAX_DEPLOY_TRIES} automatic fix tries${run.url ? ` (${run.url})` : ''}. Stop fixing it.` +
+    (await decide($, rec, e, `waits for a decision: deploy failed after ${MAX_DEPLOY_TRIES} fix tries`))
   if (await startTurn($, text, e)) {
     await $.store.delete(k)
-    await emit($, 'hold', e, { reasons: [`deploy failed after ${MAX_TRIES} fix tries`], stop: true })
+    await emit($, 'hold', e, { reasons: [`deploy failed after ${MAX_DEPLOY_TRIES} fix tries`], stop: true })
   }
   return true
 }
@@ -1551,6 +1550,7 @@ async function runCommand($: $T, args: string): Promise<string> {
       const stage = e.standby ? 'standby: another session has its turns' : e.phase === 'deploy' ? 'merged, deploy watched' : e.phase === 'verify' ? 'merged, verify turn' : e.phase === 'close' ? 'verified, close turn next' : e.phase === 'handed' ? 'merged, fix in a follow-up PR' : (e.verdict ?? 'not checked yet')
       const notes = [
         ...(e.tries ? [`fix try ${e.tries} of ${MAX_TRIES}`] : []),
+        ...(e.deployTries ? [`deploy fix try ${e.deployTries} of ${MAX_DEPLOY_TRIES}`] : []),
         ...(e.gaveUp ? ['stopped: needs-you'] : []),
         ...(e.mergeRefused ? ['merge refused'] : []),
         ...(e.autoMerge ? ['auto-merge on'] : []),
@@ -1710,10 +1710,10 @@ export const register: Register = (on, options) => {
       if (isRef(follows)) {
         const old = await entryOf($, follows)
         if (old?.phase === 'handed') {
-          entry = { ...entry, tries: Math.max(entry.tries ?? 0, old.tries ?? 0) }
+          entry = { ...entry, deployTries: Math.max(entry.deployTries ?? 0, old.deployTries ?? 0) }
           await save($, entry)
           await $.store.delete(keyOf(old.sessionId, old))
-          note += ` It takes over the fix tries of ${label(old)}: ${entry.tries} of ${MAX_TRIES} used.`
+          note += ` It takes over the deploy fix tries of ${label(old)}: ${entry.deployTries} of ${MAX_DEPLOY_TRIES} used.`
         }
       }
       if (args.auto_merge === true && entry.autoMerge !== true) {

@@ -30,7 +30,7 @@ Follow a change after the merge: deploy, verify, release.
 
 ## Evidence and the loop
 
-Attach the evidence to the ticket: the table below, the run link and a screenshot for each failed item. Set the `next` field of the ticket row ("staging verify running", "verified, ticket closes"). `verified` closes the ticket and lets `cleanup` run for the lane. A failed deploy is a fix try on a follow-up PR, and a failed item is a new row of the lane (the end game of a lane: `paralel`, `paralel/references/lane-loop.md`). After 3 fix tries the lane ends `needs-you` with a decision record (options: fix forward, revert; reversible).
+Attach the evidence to the ticket: the table below, the run link and a screenshot for each failed item. Set the `next` field of the ticket row ("staging verify running", "verified, ticket closes"). `verified` closes the ticket and lets `cleanup` run for the lane. A failed deploy is a deploy fix try on a follow-up PR, and a failed item is a new row of the lane (the end game of a lane: `paralel`, `paralel/references/lane-loop.md`). After 3 deploy fix tries the lane ends `needs-you` with a decision record (options: fix forward, revert; reversible).
 
 ## Report
 

@@ -84,4 +84,4 @@ A lane finishes when a check passes, not when it says it is done. This is the "s
 
 ## 7. The PR, CI and the merge
 
-The lane does this itself: `lane-loop.md`, stages 2 to 5. "Green" means that every required check passed on the head commit: check it with one call (`gh pr view <n> --json statusCheckRollup,mergeable,headRefOid`), not from memory. The ledger shows the PR line as "CI running", "red: <check>, fix try 2 of 3", "green, merge turn next", or "needs-you: <check>".
+The lane does this itself: `lane-loop.md`, stages 2 to 5. "Green" means that every required check passed on the head commit: check it with one call (`gh pr view <n> --json statusCheckRollup,mergeable,headRefOid`), not from memory. The ledger shows the PR line as "CI running", "red: <check>, fix try 2 of 40", "green, merge turn next", or "needs-you: <check>".

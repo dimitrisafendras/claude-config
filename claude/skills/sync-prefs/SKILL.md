@@ -8,7 +8,7 @@ argument-hint: "[--check] (optional: only list the differences, change nothing)"
 
 # Sync preferences to the repo
 
-One way only: your local preferences go to the repo. The repo never changes your local files here. The script `prefs-sync.sh` does the files. You read the desktop app preferences, because only a Claude session can.
+One way only: your local preferences go to the repo. The repo never changes your local files here. Only a person starts this skill; the routine `repo-sync` does the other way each day. The script `prefs-sync.sh` does the files. You read the desktop app preferences, because only a Claude session can.
 
 ## Steps
 
@@ -26,7 +26,7 @@ One way only: your local preferences go to the repo. The repo never changes your
 
 ## Boundaries
 
-- One way. Never copy repo values into the local files here. `install.sh` does that, when the user runs it.
+- One way. Never copy repo values into the local files here. `install.sh` does that, when the user or the routine `repo-sync` runs it.
 - Never merge the PR by hand. `/merge-when-green` does, when its rule holds.
 - Never put a secret in a commit. If unsure about a value, leave it out and say so.
-- Run `./install.sh` only after the PR is merged: it overwrites local values with repo values, so a local change not yet synced is lost.
+- Merge the PR before the next `repo-sync` run (19:00) or `./install.sh`: both replace local values with repo values. `repo-sync` keeps the old file in `~/.claude/backups/`.

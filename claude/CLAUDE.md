@@ -32,7 +32,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 - The change needs a secret, a payment, a new account or a data deletion.
 - A rule of the repository or of the active profile applies or conflicts. Name the rule.
 - A production release.
-- The same check is red after 3 fix tries, or the deploy fails after 3 fix tries.
+- CI is red after 40 fix tries, or the deploy fails after 3 fix tries.
 - A reviewer asks for a change that contradicts the ticket.
 - Only an admin merge passes the branch protection, and the files of the repository do not permit it.
 - A message to other people, a sign-in that only I can do (a password, a code, an account choice or a consent screen), or a safety rule or permission check of Claude Code that stops the step.
@@ -57,7 +57,7 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 
 | Mod | What it does to you | What to do instead |
 |---|---|---|
-| ci-watch | Refuses a CI wait loop (`gh pr checks --watch`, `gh run watch`, `sleep` with `gh`). Starts a turn when a PR goes red, conflicts or is green (3 fix tries) | Call `mcp__ci-watch__watch`. End the turn or do other work |
+| ci-watch | Refuses a CI wait loop (`gh pr checks --watch`, `gh run watch`, `sleep` with `gh`). Starts a turn when a PR goes red, conflicts or is green (40 fix tries, 3 for a failed deploy) | Call `mcp__ci-watch__watch`. End the turn or do other work |
 | ops-board | Starts one check turn, then one restart turn, for a lane that is silent (20 minutes) or dead. Then it writes a decision record | Keep the ledger row current. Claim and update with `mcp__ops-board__lane` |
 | memory-governor | Refuses a new agent or a heavy Bash job when memory is low. Drops an automatic prompt at the daily cap of 1000 turns | Start fewer lanes. Wait or free memory (`/memgov free`). The cap resets at local midnight |
 | repo-guard | Warns on an edit in a dirty main checkout, or on a branch over 20 commits behind. Refuses `git commit` on the default branch. Refuses a push of a `claude/` branch where the repo forbids it | Make a branch or worktree. Rebase. Rename the branch |

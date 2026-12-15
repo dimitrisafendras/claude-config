@@ -28,13 +28,13 @@ Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read on
 | `nightly-cleanup` | 02:30 every day | `cleanup` | Removes dead worktrees and archives finished sessions. Takes the default of a reversible decision record at its deadline, but leaves a record open when the default is work for a person; never resolves an irreversible one |
 | `config-loop` | 03:00 every day | `setup-audit`, `merge-when-green` | In the main checkout, only when it is clean and on `main`: pulls, `./install.sh --mods`, `./install.sh --check`, `setup-audit` read-only; sends the safe fixes as one PR on `config/nightly` that merges on green. Else it only reports the state |
 | `morning-prep` | 07:30 Monday to Friday | `start-work` (stages 1 and 2), `paralel` | Housekeeping and inbox; writes the day document to the Work Monitor; then starts the ready tickets (not blocked, not needs-you, not waiting for a person) with `/paralel`, up to the memory room |
-| `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (3 tries at most per PR); hands the ready PRs to ci-watch to merge on green; writes a decision record for each other PR |
+| `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (40 tries at most per PR); hands the ready PRs to ci-watch to merge on green; writes a decision record for each other PR |
 | `weekly-setup-audit` | 09:15 every Monday | `setup-audit` | Audits this repo and reports; changes nothing |
 | `weekly-claude-releases` | 10:00 every Monday | `setup-audit` | Adds the big Claude features and workflow changes of the last 7 days to `docs/claude-releases.md`, logs the merged improvements to `docs/claude-releases-improvements.md`, republishes its artifact (three tabs), writes update proposals and upkeep findings (old skills, retired names, old models) to `docs/claude-releases-proposals.md`, and opens one PR on `docs/claude-releases`; never merges |
 | `loop-health` | 11:00 every Monday | `autonomy` | Reads `autonomy.sh status` and lists each loop that never ran or did not run within twice its period; writes a decision record or a needs-you line for each; reports each scheduled task that is missing, paused or stalled, or that differs from the repo (`routines-sync.sh check`); changes nothing else |
 | `setup-map` | 11:30 every Monday | none | Runs the generator `claude/scripts/setup-map.sh` with an empty profile when it exists and republishes the Setup Map artifact (URL in `docs/setup-map-url`), so the page holds the core only; else stops with one line |
 | `memory-review` | 12:30 every Monday | none | Reads each memory file under `~/.claude/projects` and reports the entries that are stale, duplicate, contradictory or that belong in the setup; writes one decision record when a correction is necessary; changes no memory file |
-| `prefs-sync` | 19:00 every day | `sync-prefs` | Sends changed local preferences to the repo as one PR on `prefs/sync`; never merges |
+| `repo-sync` | 19:00 every day | none | Brings this computer in line with the repo, only when the checkouts are clean and on `main`: pulls, then `./install.sh` (the repo wins; a backup of the settings first) and `--mods` when a commit changed; reports the desktop app differences. Never writes to the repo. `/sync-prefs` sends local preferences to the repo, by hand |
 | `project-morning` (template) | set per project | `start-work` (stages 1 and 2, one project), the project dispatcher | Prepares the day of one project, then starts its ready tickets up to the memory room |
 | `project-daily` (template) | set per project | `start-work` (stages 1 and 2, one project) | Housekeeping and inbox of one project; writes the day document `<date>_<folder>`; starts no work |
 
@@ -79,7 +79,7 @@ To run a loop once now, run `bash ~/.claude/autonomy.sh run <loop>` in a session
 
 ## Autonomy scope
 
-- At most 3 automatic fix tries per PR. Then the PR is needs-you, with a decision record.
+- At most 40 automatic fix tries per PR (3 for a failed deploy). Then the PR is needs-you, with a decision record.
 - With no approval from the routine: merges on green by the one rule of the `merge-when-green` skill, a staging deploy and a staging verify. The permission check of `gh pr merge` is the person's own settings.
 - Always manual, and shown only as decision records: a production release (a release tag), a message to other people, money, secrets, sign-ins and destructive data actions.
 - A ticket marked needs-you or blocked is never started by a loop.
@@ -90,13 +90,13 @@ To run a loop once now, run `bash ~/.claude/autonomy.sh run <loop>` in a session
 A loop that needs the user adds a decision record with `bash ~/.claude/decisions.sh add` and does not wait. `decisions.sh` is the one writer and the one reader: no routine, mod or skill writes `~/.claude/autonomy/decisions.json` by hand. It keeps the file a JSON array, writes it under a lock, replaces a record with the same id, and adds one event to the event file. The command:
 
 ```
-bash ~/.claude/decisions.sh add --id sweep-owner-repo-42 --ticket ABC-123 --question "CI is red after 3 tries. Close the PR or keep it?" --option "keep open" --option close --default "keep open" --deadline +24h [--irreversible] [--repo owner/name --pr 42 --src sweep]
+bash ~/.claude/decisions.sh add --id sweep-owner-repo-42 --ticket ABC-123 --question "CI is red after 40 tries. Close the PR or keep it?" --option "keep open" --option close --default "keep open" --deadline +24h [--irreversible] [--repo owner/name --pr 42 --src sweep]
 ```
 
 `list` shows the open records, `due` the reversible ones past their deadline, `resolve <id> <option>` marks one resolved (the record stays in the file), `remove <id>` deletes one. The record in the file looks like this:
 
 ```json
-{"id": "sweep-owner-repo-42", "ticket": "ABC-123", "question": "CI is red after 3 tries. Close the PR or keep it?", "options": ["keep open", "close"], "default": "keep open", "deadline": "2026-01-02T09:00:00Z", "reversible": true}
+{"id": "sweep-owner-repo-42", "ticket": "ABC-123", "question": "CI is red after 40 tries. Close the PR or keep it?", "options": ["keep open", "close"], "default": "keep open", "deadline": "2026-01-02T09:00:00Z", "reversible": true}
 ```
 
 - `ticket` is a ticket id or `null`. `options` has two strings; `default` is one of them. `deadline` is an ISO time.
