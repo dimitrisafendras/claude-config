@@ -29,7 +29,7 @@ When a merge stops and when it goes on is in `~/.claude/CLAUDE.md`, "Stop or dec
 
 ## In a loop
 
-The lane loop runs this skill at its merge stage, with no person. Check `bash ~/.claude/autonomy.sh check` first. Anything that stops the merge (red CI, a conflict, a refused rule) goes back to the lane: fix it within the limit of 3 automatic tries for each PR, then `needs-you` with a decision record. Never retry a refused merge. ci-watch starts this stage by itself on the green turn.
+The lane loop runs this skill at its merge stage, with no person. Check `bash ~/.claude/autonomy.sh check` first. Anything that stops the merge (red CI, a conflict, a refused rule) goes back to the lane: fix it within the limit of 40 automatic tries for each PR, then `needs-you` with a decision record. Never retry a refused merge. ci-watch starts this stage by itself on the green turn.
 
 ## Steps
 

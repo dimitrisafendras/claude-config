@@ -6,7 +6,7 @@ The setup runs four flows. Each is a loop with no person in it. A person is need
 
 - **Kill switch:** the file `~/.claude/autonomy.off`. While it exists, every loop stops at its next check. `/autonomy off [reason]` creates it. `/autonomy on` removes it. `/autonomy status` shows it with each loop, its last run and its next run.
 - **Manual trigger:** `/autonomy run <loop>` runs one loop once, in the session. `/autonomy run lane <ticket>` runs the lane loop for one ticket. A manual run ignores the schedule, not the kill switch and not the limits.
-- **Fix limit:** at most 3 automatic fix tries for each PR. Then the lane ends `needs-you` with a decision record.
+- **Fix limit:** at most 40 automatic fix tries for each PR (red CI and conflicts), and 3 for a failed deploy. Then the lane ends `needs-you` with a decision record.
 - **Automatic in every repo:** merge on green (the one rule of `merge-when-green`; the repo's own protection and files can still stop it), staging deploy, staging verify.
 - **Manual gates:** a production release (a release tag), any message to other people, money, secrets, sign-ins and destructive data actions. These appear only as decision records.
 
@@ -44,9 +44,9 @@ Person needed: a row that is `needs-you`; any manual gate.
 
 Skill `paralel` (lane loop), with `ci-watch` and `merge-when-green`. Trigger: a plan row starts a lane; `ci-watch` wakes the lane at each CI event; `/autonomy run lane <ticket>` runs one lane now.
 
-Loop: work → PR → reviewer → fix red CI and conflicts (at most 3 tries) → merge on green (`merge-when-green`) → deploy check → verify on staging → close the ticket → cleanup. Each lane ends `done` or `needs-you` with a decision record. Each lane writes the `next` field of its ticket row.
+Loop: work → PR → reviewer → fix red CI and conflicts (at most 40 tries) → merge on green (`merge-when-green`) → deploy check → verify on staging → close the ticket → cleanup. Each lane ends `done` or `needs-you` with a decision record. Each lane writes the `next` field of its ticket row.
 
-Person needed: a fourth CI failure, a refused merge rule, any manual gate.
+Person needed: CI that is red after 40 fix tries, a refused merge rule, any manual gate.
 
 ## 3. After the merge
 
@@ -58,7 +58,7 @@ Person needed: a failed deploy or failed verify (decision record), a sign-in pag
 
 ## 4. Change the setup
 
-Skills `ship-mod`, `setup-audit`, `sync-prefs`. Trigger: routines `weekly-setup-audit`, `weekly-claude-releases`, `loop-health`, `setup-map`, `config-loop`, `prefs-sync`; or `/ship-mod`. `loop-health` finds the loops that never ran or are late; `setup-map` republishes the Setup Map page.
+Skills `ship-mod`, `setup-audit`, `sync-prefs`. Trigger: routines `weekly-setup-audit`, `weekly-claude-releases`, `loop-health`, `setup-map`, `config-loop`, `repo-sync`; or `/ship-mod`. `loop-health` finds the loops that never ran or are late; `setup-map` republishes the Setup Map page.
 
 **Local-first rule for a mod change:** edit the mod in the main checkout, run `/reload-plugins`, and use it. Open one PR only after the person approves the result. Then `ship-mod` commits, opens the PR and hands it to ci-watch, which merges it on green. On the merge turn `ship-mod` pulls main and installs.
 
@@ -79,6 +79,6 @@ Person needed: the approval of a mod change. The loops open PRs for the setup; t
 | `weekly-claude-releases` | Change the setup | routine |
 | `loop-health` | Change the setup | routine |
 | `setup-map` | Change the setup | routine |
-| `prefs-sync` | Change the setup | routine |
+| `repo-sync` | Change the setup | routine |
 
 Every loop runs by hand with `/autonomy run <loop>`.

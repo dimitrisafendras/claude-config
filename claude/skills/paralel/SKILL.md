@@ -57,7 +57,7 @@ Each lane has done criteria and a check that it must pass (`keep-it-running.md`,
 
 ## Lane loop
 
-Each lane is a loop with no person in it, and it finishes alone: work → PR → reviewer → fix red CI and conflicts (at most 3 fix tries for each PR) → merge turn (`merge-when-green`) → deploy check → verify on staging → close the ticket → `cleanup`. `ci-watch` starts each turn. The lane registers itself with the tool `mcp__ops-board__lane`. Each lane ends `done` or `needs-you`. The one statement of these stages and limits: `references/lane-loop.md`. `/autonomy run lane <ticket>` runs one lane loop now.
+Each lane is a loop with no person in it, and it finishes alone: work → PR → reviewer → fix red CI and conflicts (at most 40 fix tries for each PR) → merge turn (`merge-when-green`) → deploy check → verify on staging → close the ticket → `cleanup`. `ci-watch` starts each turn. The lane registers itself with the tool `mcp__ops-board__lane`. Each lane ends `done` or `needs-you`. The one statement of these stages and limits: `references/lane-loop.md`. `/autonomy run lane <ticket>` runs one lane loop now.
 
 ## Decisions
 

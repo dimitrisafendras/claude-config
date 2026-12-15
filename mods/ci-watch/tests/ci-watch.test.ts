@@ -340,43 +340,48 @@ const deployRun = (status: string, conclusion: string) => [
 ]
 const list = async ($: Engine) => (await $.command.run({ command: 'ci-watch', args: 'list', ...RUN })).text ?? ''
 
-test('loop: fix tries count to 3, then one last turn writes a decision record', async ($, on) => {
+test('loop: fix tries count to 40, then one last turn writes a decision record', async ($, on) => {
   const w = world(on)
-  w.gh.pr = redRun(777)
+  w.gh.pr = redRun(700)
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
   await check($, w)
-  w.gh.pr = redRun(778)
-  await check($, w)
   w.gh.pr = CONFLICT
   await check($, w)
-  expect(w.prompts.length).toBe(3)
-  expect(w.prompts[0]).toContain('This is fix try 1 of 3 for o/r#5. Before the fix: read ~/.claude/ci-lessons/o-r.md when it exists, then read the failed log')
+  expect(w.prompts.length).toBe(2)
+  expect(w.prompts[0]).toContain('This is fix try 1 of 40 for o/r#5. Before the fix: read ~/.claude/ci-lessons/o-r.md when it exists, then read the failed log')
   expect(w.prompts[0]).toContain('add one entry to ~/.claude/ci-lessons/o-r.md')
-  expect(w.prompts[0]).toContain('Write `next` on the ticket row: "CI watch: fix try 1 of 3".')
+  expect(w.prompts[0]).toContain('Write `next` on the ticket row: "CI watch: fix try 1 of 40".')
   expect(w.prompts[0]).not.toContain('fresh subagent')
-  expect(w.prompts[1]).toContain('fix try 2 of 3')
+  expect(w.prompts[1]).toContain('has merge conflicts with main')
+  expect(w.prompts[1]).toContain('fix try 2 of 40')
   expect(w.prompts[1]).toContain('do this try in a fresh subagent (the Agent tool, not a fork)')
-  expect(w.prompts[2]).toContain('has merge conflicts with main')
-  expect(w.prompts[2]).toContain('fix try 3 of 3')
-  expect(await list($)).toContain('o/r#5 conflict (fix try 3 of 3)')
+  expect(await list($)).toContain('o/r#5 conflict (fix try 2 of 40)')
+
+  // The same red check each time: the tries go on to the limit.
+  for (let i = 3; i <= 40; i++) {
+    w.gh.pr = redRun(700 + i)
+    await check($, w)
+  }
+  expect(w.prompts.length).toBe(40)
+  expect(w.prompts[39]).toContain('fix try 40 of 40')
 
   w.gh.pr = redRun(779)
   await check($, w)
-  expect(w.prompts.length).toBe(4)
-  const last = w.prompts[3] ?? ''
-  expect(last).toContain('o/r#5 is red again after 3 automatic fix tries. Stop fixing it')
+  expect(w.prompts.length).toBe(41)
+  const last = w.prompts[40] ?? ''
+  expect(last).toContain('o/r#5 is red again after 40 automatic fix tries. Stop fixing it')
   expect(last).toContain('Mark the ticket needs-you.')
   const rec = JSON.parse(/(\{"id".*?\}) Mark/.exec(last)?.[1] ?? '{}')
   expect(Object.keys(rec)).toEqual(['id', 'ticket', 'question', 'options', 'default', 'deadline', 'reversible'])
   expect(rec.options.length).toBe(2)
   expect(rec.options).toContain(rec.default)
 
-  // After the last turn: a toast only, no fifth turn.
+  // After the last turn: a toast only, no more turns.
   w.gh.pr = redRun(780)
   await check($, w)
-  expect(w.prompts.length).toBe(4)
-  expect(w.toasts.at(-1)).toBe('o/r#5 is red; ci-watch stopped fixing it after 3 tries')
+  expect(w.prompts.length).toBe(41)
+  expect(w.toasts.at(-1)).toBe('o/r#5 is red; ci-watch stopped fixing it after 40 tries')
   expect(await list($)).toContain('stopped: needs-you')
 })
 
@@ -395,7 +400,7 @@ test('loop: the kill switch file stops every turn and says nothing; the event wa
   w.off = false
   await check($, w)
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('fix try 1 of 3')
+  expect(w.prompts[0]).toContain('fix try 1 of 40')
 })
 
 test('the kill switch also holds the turns of loop off', { options: { loop: 'off' } }, async ($, on) => {
@@ -502,7 +507,7 @@ test('loop: a merge starts the deploy watch; success starts verify, its end star
   expect(await list($)).toContain('0 PR(s) watched')
 })
 
-test('loop: a failed deploy is fix try N of 3 on a follow-up PR, which takes over the count', async ($, on) => {
+test('loop: a failed deploy is deploy fix try N of 3 on a follow-up PR, which takes over the count', async ($, on) => {
   const w = world(on)
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
@@ -512,36 +517,42 @@ test('loop: a failed deploy is fix try N of 3 on a follow-up PR, which takes ove
   await check($, w)
   expect(w.prompts.length).toBe(1)
   expect(w.prompts[0]).toContain('ci-watch: the deploy of o/r#5 failed: run "Deploy staging"')
-  expect(w.prompts[0]).toContain('This is fix try 1 of 3.')
+  expect(w.prompts[0]).toContain('This is deploy fix try 1 of 3.')
   expect(w.prompts[0]).toContain('gh run view 901 --log-failed -R o/r')
   expect(w.prompts[0]).toContain('follows "o/r#5"')
 
   // The follow-up PR is open.
   w.gh.pr = PENDING
   const r = await $.tool.call({ tool: 'mcp__ci-watch__watch', pr: 'o/r#6', auto_merge: true, follows: 'o/r#5' } as unknown as ToolCallArgs)
-  expect(String(r.result)).toContain('It takes over the fix tries of o/r#5: 1 of 3 used.')
+  expect(String(r.result)).toContain('It takes over the deploy fix tries of o/r#5: 1 of 3 used.')
   const shown = await list($)
-  expect(shown).toContain('o/r#6 not checked yet (fix try 1 of 3, auto-merge on)')
+  expect(shown).toContain('o/r#6 not checked yet (deploy fix try 1 of 3, auto-merge on)')
   expect(shown).not.toContain('o/r#5')
 })
 
-test('loop: a failed deploy after 3 fix tries writes a decision record', async ($, on) => {
+test('loop: a failed deploy after 3 deploy fix tries writes a decision record; CI fix tries do not count', async ($, on) => {
   const w = world(on)
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
-  // A conflict between the two red runs: the failed checks are not the same two times in a row, so 3 tries count.
-  for (const pr of [redRun(777), CONFLICT, redRun(779)]) {
-    w.gh.pr = pr
+  for (const id of [777, 778, 779, 780]) {
+    w.gh.pr = redRun(id)
     await check($, w)
   }
   w.gh.pr = MERGED
   await check($, w)
   w.gh.runs = deployRun('completed', 'failure')
   await check($, w)
-  expect(w.prompts.length).toBe(4)
-  expect(w.prompts[3]).toContain('ci-watch: the deploy of o/r#5 failed again after 3 automatic fix tries')
-  expect(w.prompts[3]).toContain('"ticket":"SN-12"')
-  expect(w.prompts[3]).toContain('Mark the ticket needs-you.')
+  expect(w.prompts.length).toBe(5)
+  expect(w.prompts[4]).toContain('This is deploy fix try 1 of 3.')
+
+  // The third follow-up PR merged and its deploy fails too.
+  const key = [...w.store.keys()].find(k => k.endsWith('o/r#5')) ?? ''
+  w.store.set(key, { ...(w.store.get(key) as object), phase: 'deploy', deployTries: 3 })
+  await check($, w)
+  expect(w.prompts.length).toBe(6)
+  expect(w.prompts[5]).toContain('ci-watch: the deploy of o/r#5 failed again after 3 automatic fix tries')
+  expect(w.prompts[5]).toContain('"ticket":"SN-12"')
+  expect(w.prompts[5]).toContain('Mark the ticket needs-you.')
   expect(await list($)).toContain('0 PR(s) watched')
 })
 
@@ -571,27 +582,33 @@ test('loop off: a merged PR leaves the list, as before', { options: { loop: 'off
   expect(w.gh.calls.some(c => c[1] === 'run')).toBe(false)
 })
 
-test('loop: the same failed checks after two fix tries stop the tries early', async ($, on) => {
+test('loop: the same failed checks again do not stop the tries; the turn asks for another approach', async ($, on) => {
+  const w = world(on)
+  await $.session.start(START)
+  await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  for (const id of [777, 778, 779]) {
+    w.gh.pr = redRun(id)
+    await check($, w)
+  }
+  expect(w.prompts.length).toBe(3)
+  expect(w.prompts[1]).not.toContain('turns in a row')
+  expect(w.prompts[2]).toContain('fix try 3 of 40')
+  expect(w.prompts[2]).toContain('The same checks failed at 3 turns in a row')
+  expect(w.prompts[2]).toContain('use another approach')
+  expect(w.prompts[2]).not.toContain('Stop fixing it')
+})
+
+test('loop: a watch that stopped at the old limit of 3 goes on', async ($, on) => {
   const w = world(on)
   w.gh.pr = redRun(777)
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
+  const key = [...w.store.keys()].find(k => k.endsWith('o/r#5')) ?? ''
+  w.store.set(key, { ...(w.store.get(key) as object), tries: 3, gaveUp: true })
   await check($, w)
-  w.gh.pr = redRun(778)
-  await check($, w)
-  w.gh.pr = redRun(779)
-  await check($, w)
-  expect(w.prompts.length).toBe(3)
-  expect(w.prompts[1]).toContain('fix try 2 of 3')
-  expect(w.prompts[2]).toContain('is red with the same failed checks (test) after 2 automatic fix tries')
-  expect(w.prompts[2]).toContain('Stop fixing it: make no more fix commits.')
-  expect(w.prompts[2]).toContain('"default":"a person fixes it"')
-  expect(w.prompts[2]).not.toContain('fix try 3 of 3')
-
-  // No more fix turns after the stop.
-  w.gh.pr = redRun(780)
-  await check($, w)
-  expect(w.prompts.length).toBe(3)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('fix try 4 of 40')
+  expect(await list($)).not.toContain('stopped: needs-you')
 })
 
 // ---------- auto-merge of your own PRs (option autoMerge, default true) ----------
@@ -872,12 +889,12 @@ test('lease: an entry of an ended session is claimed at session start, then adop
   await w.clock.advance(90_000)
   expect(w.store.get('watch/s0/o/r#5')).toBeUndefined()
   const shown = await list($)
-  expect(shown).toContain('o/r#5 red (fix try 3 of 3, adopted from an ended session)')
+  expect(shown).toContain('o/r#5 red (fix try 3 of 40, adopted from an ended session)')
   // An entry with no lease (from before 0.7.0) is not adopted.
   expect(shown).not.toContain('o/r#7')
   expect(claimOf(w, 'watch/s0/o/r#7')).toBeUndefined()
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('This is fix try 3 of 3 for o/r#5.')
+  expect(w.prompts[0]).toContain('This is fix try 3 of 40 for o/r#5.')
   const adopted = w.events.find(x => x.event === 'adopted')
   expect(adopted?.detail).toEqual({ from: 's0', phase: 'ci', tries: 2 })
   expect(adopted?.session).toBe('s1')
@@ -907,7 +924,7 @@ test('lease: the repo does not count, the folder does: a session in the folder o
   await $.session.start(START)
   expect(claimOf(w, 'watch/s0/x/y#3')).toBe('s1')
   await w.clock.advance(90_000)
-  expect(await list($)).toContain('x/y#3 merged, fix in a follow-up PR (fix try 1 of 3, adopted from an ended session)')
+  expect(await list($)).toContain('x/y#3 merged, fix in a follow-up PR (fix try 1 of 40, adopted from an ended session)')
   expect(w.prompts).toEqual([])
 })
 
@@ -993,9 +1010,9 @@ test('one owner: a PR that another session watches gets no poll and no turn here
   // The owner session ended: its lease runs out. The standby claims the watch, and one poll later takes it with its state.
   await w.clock.advance(8 * 60_000)
   expect(w.store.get('watch/s0/o/r#5')).toBeUndefined()
-  expect(await list($)).toContain('o/r#5 red (fix try 3 of 3, auto-merge on, adopted from an ended session)')
+  expect(await list($)).toContain('o/r#5 red (fix try 3 of 40, auto-merge on, adopted from an ended session)')
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('This is fix try 3 of 3 for o/r#5.')
+  expect(w.prompts[0]).toContain('This is fix try 3 of 40 for o/r#5.')
   expect(w.events.filter(x => x.event === 'adopted').length).toBe(1)
 })
 
@@ -1079,8 +1096,8 @@ test('one owner: a standby whose owner removed the watch of an open PR goes on a
   w.store.delete('watch/s0/o/r#5')
   await check($, w)
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('This is fix try 1 of 3 for o/r#5.')
-  expect(await list($)).toContain('o/r#5 red (fix try 1 of 3)')
+  expect(w.prompts[0]).toContain('This is fix try 1 of 40 for o/r#5.')
+  expect(await list($)).toContain('o/r#5 red (fix try 1 of 40)')
 })
 
 test('a CI wait command on a branch whose PR is merged or closed adds no watch and names no PR; the command runs', async ($, on) => {
@@ -1165,7 +1182,7 @@ test('flakyChecks: only known flaky checks red: one rerun for each head commit, 
   await check($, w)
   expect(reruns().length).toBe(1)
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('This is fix try 1 of 3 for o/r#5.')
+  expect(w.prompts[0]).toContain('This is fix try 1 of 40 for o/r#5.')
 
   // A new head commit: one rerun again.
   w.gh.pr = flakyRed(3, 'bbb2222')
@@ -1181,7 +1198,7 @@ test('flakyChecks: a red check that is not on the list goes the normal way', { o
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
   await check($, w)
   expect(w.gh.calls.some(c => c[2] === 'rerun')).toBe(false)
-  expect(w.prompts[0]).toContain('fix try 1 of 3')
+  expect(w.prompts[0]).toContain('fix try 1 of 40')
 })
 
 test('turns: a prompt that another mod drops is no turn: the count goes back, one event, and the event waits', async ($, on) => {
@@ -1200,7 +1217,7 @@ test('turns: a prompt that another mod drops is no turn: the count goes back, on
   w.drop = undefined
   await check($, w)
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('fix try 1 of 3')
+  expect(w.prompts[0]).toContain('fix try 1 of 40')
   expect(await list($)).toContain('1 of 1000 automatic turns today')
   expect(w.events.at(-1)?.event).toBe('fix-try-started')
 })
@@ -1210,15 +1227,16 @@ test('decisions: ci-watch writes the records with decisions.sh and tells the mod
   w.script = true
   await $.session.start(START)
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
-  for (const id of [777, 778, 779]) {
-    w.gh.pr = redRun(id)
+  // 40 fix turns, then the last turn with the record.
+  for (let i = 0; i <= 40; i++) {
+    w.gh.pr = redRun(700 + i)
     await check($, w)
   }
-  expect(w.prompts.length).toBe(3)
-  const stuck = w.prompts[2] ?? ''
-  expect(stuck).toContain('ci-watch wrote the decision record ci-watch-o-r-5-fix-tries with ~/.claude/decisions.sh')
-  expect(stuck).toContain('Mark the ticket needs-you.')
-  expect(stuck).not.toContain('{"id"')
+  expect(w.prompts.length).toBe(41)
+  const last = w.prompts[40] ?? ''
+  expect(last).toContain('ci-watch wrote the decision record ci-watch-o-r-5-fix-tries with ~/.claude/decisions.sh')
+  expect(last).toContain('Mark the ticket needs-you.')
+  expect(last).not.toContain('{"id"')
   const args = w.decisions[0] ?? []
   expect(args.filter(a => a.startsWith('--'))).toEqual(['--id', '--question', '--option', '--option', '--default', '--deadline', '--repo', '--pr', '--src'])
   expect(args.slice(0, 2)).toEqual(['--id', 'ci-watch-o-r-5-fix-tries'])
@@ -1231,7 +1249,7 @@ test('decisions: ci-watch writes the records with decisions.sh and tells the mod
   await $.command.run({ command: 'ci-watch', args: 'remove 5', ...RUN })
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
   await check($, w)
-  const merge = w.prompts[3] ?? ''
+  const merge = w.prompts[41] ?? ''
   expect(merge).toContain("If no ci-watch note says so, write the decision record with `bash ~/.claude/decisions.sh add --id 'ci-watch-o-r-5-merge-refused' --ticket 'SN-12'")
   expect(merge).toContain("--repo 'o/r' --pr '5' --src 'ci-watch'`")
   expect(w.decisions.length).toBe(1)
@@ -1272,6 +1290,6 @@ test('events: a failed event write never stops the hook', async ($, on) => {
   await $.command.run({ command: 'ci-watch', args: 'add o/r#5', ...RUN })
   await check($, w)
   expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('fix try 1 of 3')
+  expect(w.prompts[0]).toContain('fix try 1 of 40')
   expect(w.events).toEqual([])
 })
