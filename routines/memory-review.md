@@ -28,4 +28,4 @@ Steps:
 6. If one memory or more is `stale`, `contradicts the setup` or `belongs in the setup`, add one decision record: `bash ~/.claude/decisions.sh add --id memory-review-<YYYY-MM-DD> --question "<n> memory files need a correction. The list is in the memory-review report." --option "correct them in a session" --option "leave them" --default "leave them" --src memory-review`. It has no deadline, because only a person permits a change to a memory. With no such memory, write no record.
 7. Run `bash ~/.claude/autonomy.sh stamp memory-review`.
 
-Send no message: only `daily-digest` sends one.
+Send no message.

@@ -20,15 +20,15 @@ A loop that cannot go on writes one record and ends `needs-you`:
 
 A reversible record takes its `default` at the `deadline`. An irreversible one never does. A ticket row can carry `next` (up to 90 characters): what the system does next and when.
 
-There is one writer: `bash ~/.claude/decisions.sh add ...`. Loops, routines and mods call it; none writes `decisions.json` by hand. `daily-digest` reads the records (`list`), takes the default of each reversible record past its deadline (`due`, then `resolve`; the record stays in the file) and is the only routine that sends a push notification.
+There is one writer: `bash ~/.claude/decisions.sh add ...`. Loops, routines and mods call it; none writes `decisions.json` by hand. `nightly-cleanup` takes the default of each reversible record past its deadline (`due`, then `resolve`; the record stays in the file), but leaves a record open when the default is work for a person. `/autonomy status` shows the open records. No routine sends a push notification.
 
 ## Events: "no person was needed" as a number
 
-Every loop adds one line to `~/.claude/autonomy/events.jsonl` for what it decides (`bash ~/.claude/events.sh add <src> <event> ...`); `decisions.sh` adds `decision-added` and `decision-resolved` itself. `bash ~/.claude/events.sh report --days 1` prints the PRs merged, the PRs merged with no decision record and no fix try, the fix tries, the flaky reruns, the holds by reason, the median hours from watch to merge, and the open decision records. `daily-digest` puts this in its message.
+Every loop adds one line to `~/.claude/autonomy/events.jsonl` for what it decides (`bash ~/.claude/events.sh add <src> <event> ...`); `decisions.sh` adds `decision-added` and `decision-resolved` itself. `bash ~/.claude/events.sh report --days 1` prints the PRs merged, the PRs merged with no decision record and no fix try, the fix tries, the flaky reruns, the holds by reason, the median hours from watch to merge, and the open decision records.
 
 ## The install is part of the flow
 
-Every routine starts with `autonomy.sh check`. Exit 1 is the kill switch: the routine stops and says nothing. A missing script (exit 127) is an old install: the routine writes a report and a decision record (`install-drift`), and `daily-digest` tells the person. At the start of each session the `connect-doctor` mod compares the repo with `~/.claude` and says the same, with the fix: run `install.sh` in the main checkout. The scheduled tasks hold one line each (`Read ~/.claude/routines/<name>.md and do exactly what it says.`); `routines-sync.sh list` prints them, and `loop-health` reports a task that is missing or drifted.
+Every routine starts with `autonomy.sh check`. Exit 1 is the kill switch: the routine stops and says nothing. A missing script (exit 127) is an old install: the routine writes a report and a decision record (`install-drift`), and `/autonomy status` shows the open decision records. At the start of each session the `connect-doctor` mod compares the repo with `~/.claude` and says the same, with the fix: run `install.sh` in the main checkout. The scheduled tasks hold one line each (`Read ~/.claude/routines/<name>.md and do exactly what it says.`); `routines-sync.sh list` prints them, and `loop-health` reports a task that is missing or drifted.
 
 A lane calls the tool `mcp__ops-board__lane` (`claim`, `update`, `release`): it runs `claims.sh` and writes the lane row in the paralel ledger in one call, so `ops-board` finds a silent or dead lane from facts that code wrote.
 
@@ -36,7 +36,7 @@ A lane calls the tool `mcp__ops-board__lane` (`claim`, `update`, `release`): it 
 
 Skill `start-work`. Trigger: routine `morning-prep` (time), or `/start-work`, or `/autonomy run morning-prep`.
 
-Loop: housekeeping → inbox → one plan → start the work for each ticket that is not `blocked` and not `needs-you` → lanes (flow 2). Other routines in this flow: `project-daily` (one project), `daily-digest` (what happened, what waits), `sweep` (open PRs of the person).
+Loop: housekeeping → inbox → one plan → start the work for each ticket that is not `blocked` and not `needs-you` → lanes (flow 2). Other routines in this flow: `project-daily` (one project), `sweep` (open PRs of the person).
 
 Person needed: a row that is `needs-you`; any manual gate.
 
@@ -71,7 +71,6 @@ Person needed: the approval of a mod change. The loops open PRs for the setup; t
 | `morning-prep` | Start the day | routine |
 | `project-daily` | Start the day | routine |
 | `project-morning` | Start the day | routine |
-| `daily-digest` | Start the day | routine |
 | `sweep` | Start the day | routine |
 | lane loop | Do the work | event (`ci-watch`), `/autonomy run lane <ticket>` |
 | `nightly-cleanup` | After the merge | routine |
