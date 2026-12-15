@@ -38,7 +38,7 @@ The brief holds:
 - Relay the user's reorders or drops to the session that owns the row, with `SendMessage` to its `local_…` id.
 - A lane decides by `~/.claude/CLAUDE.md`, "Stop or decide". Show its open decision records to the user.
 - A shared contract (`libs/`, an API used by two lanes): change it first in its own PR from the coordinator, then tell the lanes when it merges. No lane edits it.
-- If `start_session` is refused, say so and do the rows as "No session tool" says.
+- If `start_session` is refused, do the rows at once as "No session tool" says, and say so in one line. Never propose the lane as a card for the user to start: the user does not start lanes. A refusal comes in every turn that the user's message did not start, for example the turn after a lane note, so a queued lane that starts when another lane ends is usually a background agent.
 
 ## No session tool
 
