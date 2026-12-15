@@ -11,7 +11,7 @@
 #   decisions.sh remove ID           delete a record
 # A record with the same id is replaced. The write is atomic (lock folder, temp file, mv).
 # This script never acts on a record: the person or a loop decides what a default means.
-# Every writer calls this script; no loop writes the file by hand. Only the daily-digest routine pushes a message.
+# Every writer calls this script; no loop writes the file by hand. nightly-cleanup takes the overdue defaults.
 # add and resolve also append one event ("decision-added", "decision-resolved") to the event file with events.sh,
 # which sits next to this script. A failed event write never fails the command.
 set -euo pipefail

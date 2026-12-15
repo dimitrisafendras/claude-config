@@ -33,4 +33,4 @@ If a script is not found (a script of `~/.claude` that the steps call, exit 127 
 - The install is old. This is not the kill switch, so do not stop silently.
 - Write a short report to `~/.claude/routines/reports/morning-prep-<YYYY-MM-DD>.md` (make the folder when it is missing): the script, the error, and the fix "run install.sh in the main checkout".
 - When `~/.claude/decisions.sh` exists, run `bash ~/.claude/decisions.sh add --id install-drift --question "A script of the loops is not found. Run install.sh in the main checkout?" --option "run install.sh" --option "leave it" --default "leave it" --src morning-prep`. If that script is missing too, say so in the report.
-- Send no message: only `daily-digest` sends one. Then end.
+- Send no message. Then end.

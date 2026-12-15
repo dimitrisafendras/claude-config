@@ -5,8 +5,8 @@ A routine is a prompt that runs on a schedule with no one watching. Each file ha
 Routines are registered as scheduled tasks (the `scheduled-tasks` tool, or `/schedule`). The file in this repo is the source of the prompt and of the schedule. A task holds only one line, `Read ~/.claude/routines/<name>.md and do exactly what it says.`, so the task has no copy of the prompt that can drift. To change a routine, edit the file in the main checkout: the task reads the new text at its next run. Change the task only when the schedule changes. See "Create the scheduled tasks" below.
 
 Rules for every routine:
-- The first step is `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: the routine stops and says nothing. Any other failure (exit 127, "No such file") means that a script is not installed, which is an old install and not the kill switch: the routine does not stop silently. It writes a short report and one decision record (`decisions.sh add --id install-drift`), and `daily-digest` tells the user. The fix is `run install.sh in the main checkout`. The last step is `bash ~/.claude/autonomy.sh stamp <name>`.
-- Only `daily-digest` sends a push notification. Every other routine writes a report, a decision record or an event, and the digest says what matters.
+- The first step is `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: the routine stops and says nothing. Any other failure (exit 127, "No such file") means that a script is not installed, which is an old install and not the kill switch: the routine does not stop silently. It writes a short report and one decision record (`decisions.sh add --id install-drift`), and `/autonomy status` shows the open decision records. The fix is `run install.sh in the main checkout`. The last step is `bash ~/.claude/autonomy.sh stamp <name>`.
+- No routine sends a push notification. Each routine writes a report, a decision record or an event. `/autonomy status` shows the open records and the events of the last 24 hours.
 - Safe when unattended: no deletes beyond what `/cleanup` allows. Merges and pushes only inside the autonomy scope below.
 - It writes a report to `~/.claude/routines/reports/<name>-<date>.md` at the end.
 - It stops on any doubt.
@@ -25,10 +25,9 @@ Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read on
 
 | Routine | Schedule | Skills | What it does |
 |---|---|---|---|
-| `nightly-cleanup` | 02:30 every day | `cleanup` | Removes dead worktrees and archives finished sessions |
+| `nightly-cleanup` | 02:30 every day | `cleanup` | Removes dead worktrees and archives finished sessions. Takes the default of a reversible decision record at its deadline, but leaves a record open when the default is work for a person; never resolves an irreversible one |
 | `config-loop` | 03:00 every day | `setup-audit`, `merge-when-green` | In the main checkout, only when it is clean and on `main`: pulls, `./install.sh --mods`, `./install.sh --check`, `setup-audit` read-only; sends the safe fixes as one PR on `config/nightly` that merges on green. Else it only reports the state |
 | `morning-prep` | 07:30 Monday to Friday | `start-work` (stages 1 and 2), `paralel` | Housekeeping and inbox; writes the day document to the Work Monitor; then starts the ready tickets (not blocked, not needs-you, not waiting for a person) with `/paralel`, up to the memory room |
-| `daily-digest` | 08:15 Monday to Friday and 18:00 every day | `monitor` | One short message: what merged, what is verified, what waits for you, with the decision record of each waiting item. Takes the default of a reversible record at its deadline; never resolves an irreversible one |
 | `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (3 tries at most per PR); hands the ready PRs to ci-watch to merge on green; writes a decision record for each other PR |
 | `weekly-setup-audit` | 09:15 every Monday | `setup-audit` | Audits this repo and reports; changes nothing |
 | `weekly-claude-releases` | 10:00 every Monday | `setup-audit` | Adds the big Claude features and workflow changes of the last 7 days to `docs/claude-releases.md`, logs the merged improvements to `docs/claude-releases-improvements.md`, republishes its artifact (three tabs), writes update proposals and upkeep findings (old skills, retired names, old models) to `docs/claude-releases-proposals.md`, and opens one PR on `docs/claude-releases`; never merges |
@@ -39,7 +38,7 @@ Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read on
 | `project-morning` (template) | set per project | `start-work` (stages 1 and 2, one project), the project dispatcher | Prepares the day of one project, then starts its ready tickets up to the memory room |
 | `project-daily` (template) | set per project | `start-work` (stages 1 and 2, one project) | Housekeeping and inbox of one project; writes the day document `<date>_<folder>`; starts no work |
 
-Monday has six routines in the first half of the day: `morning-prep` 07:30, `daily-digest` 08:15, `weekly-setup-audit` 09:15, `weekly-claude-releases` 10:00, `loop-health` 11:00 and `setup-map` 11:30, then `sweep` at 12:00 and `memory-review` at 12:30. Before, five of them ran between 08:00 and 08:50, so they fought for memory and for the turn cap of the day (1000 automatic turns, `memory-governor`). The order is the one the flows need: the day is prepared before the digest reads it; the audit comes before the releases digest, which uses its findings; `loop-health` comes after them, so it sees their runs; `setup-map` is last because it only republishes a page.
+Monday has five routines in the first half of the day: `morning-prep` 07:30, `weekly-setup-audit` 09:15, `weekly-claude-releases` 10:00, `loop-health` 11:00 and `setup-map` 11:30, then `sweep` at 12:00 and `memory-review` at 12:30. Before, five of them ran between 08:00 and 08:50, so they fought for memory and for the turn cap of the day (1000 automatic turns, `memory-governor`). The order is the one the flows need: the day is prepared first; the audit comes before the releases digest, which uses its findings; `loop-health` comes after them, so it sees their runs; `setup-map` is last because it only republishes a page.
 
 ## Create the scheduled tasks
 
@@ -76,7 +75,7 @@ To make the loop start work too, use `project-morning.md` in step 3 and name the
 | `autonomy.sh stamp <loop>` | Records a run in `~/.claude/autonomy/last-run.json` |
 | `autonomy.sh run <loop>` | Manual run: prints the path of `routines/<loop>.md` and its prompt with no frontmatter, so a session can run it once now, then stamps it. Refuses (exit 1) when the kill switch is on |
 
-To run a loop once now, run `bash ~/.claude/autonomy.sh run <loop>` in a session and follow the prompt that it prints. A routine with two times has a list: `schedule: ["15 8 * * 1-5", "0 18 * * *"]`. Register one scheduled task for each time.
+To run a loop once now, run `bash ~/.claude/autonomy.sh run <loop>` in a session and follow the prompt that it prints. A routine can have two times, as a list: `schedule: ["15 8 * * 1-5", "0 18 * * *"]`. Register one scheduled task for each time.
 
 ## Autonomy scope
 
@@ -101,11 +100,11 @@ bash ~/.claude/decisions.sh add --id sweep-owner-repo-42 --ticket ABC-123 --ques
 ```
 
 - `ticket` is a ticket id or `null`. `options` has two strings; `default` is one of them. `deadline` is an ISO time.
-- `daily-digest` shows each open record (`decisions.sh list`). At the deadline of a record with `"reversible": true` (`decisions.sh due`) it takes the default and runs `decisions.sh resolve`. A record with `"reversible": false` never resolves by itself. `daily-digest` is the only routine that sends a push notification about records.
+- `/autonomy status` shows each open record (`decisions.sh list`). After the deadline of a record with `"reversible": true` (`decisions.sh due`), `nightly-cleanup` takes the default with `decisions.sh resolve`. It leaves the record open when the default is work for a person. A record with `"reversible": false` never resolves by itself.
 - A ticket row of the Work Monitor can carry `next`: its next step, 90 characters or less.
 
 ## Events
 
 `~/.claude/autonomy/events.jsonl` is one file of one JSON object on each line, so that "no person was needed" is a number: `{"ts":"<ISO 8601 UTC>","src":"<writer>","event":"<kebab-name>","repo":"owner/name","pr":123,"ticket":"...","session":"<id>","detail":{...}}`. Only `ts`, `src` and `event` are required. Write it only with `bash ~/.claude/events.sh add <src> <event> [--repo R] [--pr N] [--ticket T] [--session S] [--detail JSON]`. `decisions.sh add` and `resolve` write their own event; ci-watch, ops-board and memory-governor write theirs.
 
-`bash ~/.claude/events.sh report [--since ISO | --days N]` prints: PRs merged; PRs merged with no decision record and no fix try ("no person"); fix tries; flaky reruns; holds by reason; median hours from watch to merge; open decision records. `daily-digest` adds `events.sh report --days 1` to its message. The report counts the events `watch-added`, `merged`, `fix-try`, `flaky-rerun`, `hold` (with `detail.reason`), `decision-added` and `decision-resolved`; other names are kept and not counted.
+`bash ~/.claude/events.sh report [--since ISO | --days N]` prints: PRs merged; PRs merged with no decision record and no fix try ("no person"); fix tries; flaky reruns; holds by reason; median hours from watch to merge; open decision records. The report counts the events `watch-added`, `merged`, `fix-try`, `flaky-rerun`, `hold` (with `detail.reason`), `decision-added` and `decision-resolved`; other names are kept and not counted.
