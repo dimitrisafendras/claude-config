@@ -32,6 +32,7 @@ ALLOW=(
   "deploy/SKILL.md|stop and ask([.,;]| on)|a sign-in that only I can do"
   "deploy/references/verify.md|asks? the (user|person)|a sign-in that only I can do"
   "test-in-chrome/SKILL.md|asks? the (user|person)|a sign-in that only I can do"
+  "start-work/references/monitor.md|asks? the (user|person)|a sign-in that only I can do"
   "test-in-chrome/SKILL.md|ask before|A message to other people"
   "start-browser/SKILL.md|asks? the (user|person)|the facts permit two different results"
   "merge-when-green/SKILL.md|asks? the (user|person)|permission check of Claude Code"
