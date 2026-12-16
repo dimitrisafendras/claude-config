@@ -1,8 +1,21 @@
 # Work Monitor: data and write rules
 
-Read this before the first write to the monitor.
+Read this before you show the monitor or write to it.
 
 The monitor is one artifact for each day document (`~/.claude/work-monitor/<day id>.url`), deleted when the day is done. Only the coordinating session writes to it, with the `ArtifactData` tool (load it with ToolSearch once). The page only reads.
+
+## Show the monitor
+
+Do this at every run, also on the two paths of stage 0 (a prepared day and a joined day). The user must never ask for the monitor.
+
+1. Read the URL from `~/.claude/work-monitor/<day id>.url`. The first line of the chat answer is this link alone, never in a paragraph: `[Work <day id>](<url>)`.
+2. Open the monitor beside the conversation. Use the first method that applies:
+   - This session published the artifact (the first write of the day): `mcp__ccd_view__show_pane` with pane `artifact`.
+   - Another session published it (a prepared or a joined day): the Artifacts pane shows only what this session published, and no artifact tool opens a pane. Open the URL with `mcp__Claude_Browser__preview_start` (`url`), then `show_pane` with pane `preview`. When the page says "Sign in to view this page", ask the user one time to sign in to claude.ai in the Browser pane. The sign-in stays for later runs. Never type credentials.
+   - No method: a tool result says that the session is in no window, or the view and Browser tools are not there (a scheduled run). Then the link line alone is enough.
+3. The closing message of each `/start-work` turn gives the link again, one time, on a line of its own.
+
+## Data
 
 | Collection | Doc id | Fields |
 |---|---|---|
