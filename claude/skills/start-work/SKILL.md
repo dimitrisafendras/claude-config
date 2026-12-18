@@ -55,6 +55,8 @@ Classify each item: surface, severity (1 to 4), difficulty (XS, S, M, L) and mod
 
 **One owner for each ticket.** Before ranking, run `bash ~/.claude/claims.sh list` once and match each ticket row to its key (`<board>:<ticket>`). A row that another session owns (a live claim of an owner that is not this session) is not dispatched. Print it in its own group "running elsewhere" with the owner and the time left, and go on with the other rows. A row with no claim, or an expired claim, is free. Run `bash ~/.claude/claims.sh prune` first.
 
+**Zero dispatchable rows but unassigned open tickets:** `references/coordinates.md`, "Unassigned board".
+
 Order:
 1. Severity 4: production incidents, security, new errors that many users hit.
 2. PR fixes (red CI, conflict, changes requested): they are almost done.
@@ -65,7 +67,7 @@ Print the plan as one table (`#`, item link, repo, surface, severity, size · mo
 
 **What starts without a question (the day loop):** severity 4 rows, PR fixes (groups 1 and 2) and tasks (group 3) that are not `blocked` and not `needs-you`. Check `bash ~/.claude/autonomy.sh check` first: with the kill switch on, print the plan and start nothing. A `blocked` or `needs-you` row starts nothing; an open choice becomes a decision record (`paralel`, "Decisions"). Where a person is still needed: a production release, a message to other people, money, secrets, sign-ins, destructive data actions.
 
-**Today's cut.** The inbox can hold 50 or more items. Put at most 12 dispatchable rows in the plan (the top of the order), plus the not-dispatched groups. Name the others in the day document's `headline` ("and 30 more for later"). When a row finishes, take the next item.
+**Today's cut.** The inbox can hold 50 or more items. Put at most 12 dispatchable rows in the plan (the top of the order), plus the not-dispatched groups. Name the others in the day document's `headline` ("and 30 more for later"). The heartbeat refills the lanes (`references/lanes.md`, "Heartbeat").
 
 ## Stage 4 — Start
 
@@ -73,10 +75,9 @@ Group the dispatchable rows into **lanes**: one lane per (repo, surface) pair th
 
 - **One lane or more:** this session is the coordinator and stays free: it plans, reads and writes the monitor, and it never implements a row itself. Start one nested lane session per ticket with `start_session`, through the project's dispatcher when a source names one, else `paralel`. Do not pass `single` for a ticket row. When `start_session` is not in this session's tools (for example a session that a schedule started), this session stays the coordinator and runs each lane as a background agent, up to the memory room (`references/lanes.md`, "No session tool"). For a project other than the current one, run from that project's checkout.
   - **Lanes start without a click.** Never propose a lane as a card. The app starts a session only in a turn that the user's own message started, so do the plan in the foreground, not in a background agent. When `start_session` is refused, also for a queued lane, run the lane at once as a background agent (`references/lanes.md`, "Coordinate").
-  - Lanes that change the same API or shared library: the contract change goes first, in its own PR from the coordinator.
   - Not more sessions than the memory budget allows. Queue the other lanes and start each when one ends.
 
-Then `phase: "running"`. Each lane then runs the lane loop of `paralel` with no person in it (`paralel/references/lane-loop.md`). The `morning-prep` routine runs this day loop each morning. This skill does not repeat the rules for agents, branches, reviews, merges, CI and verification.
+Then start the heartbeat (`references/lanes.md`) and set `phase: "running"`. Each lane then runs the lane loop of `paralel` with no person in it (`paralel/references/lane-loop.md`). The `morning-prep` routine runs this day loop each morning.
 
 ## Work Monitor
 
