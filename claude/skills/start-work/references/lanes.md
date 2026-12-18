@@ -45,14 +45,26 @@ The brief holds:
 
 A lane note starts a coordinator turn only some of the time. After a long run of automated side-session notes with no user message, the app holds further notes until the user writes. So the coordinator must not wait for notes to refill the lanes. The heartbeat is the fallback.
 
-At stage 4, after the first lanes start, load `CronCreate` with ToolSearch and create one session-only job (not durable). Run it twice an hour, off the :00 and :30 marks (for example `17,47 * * * *`). Its prompt tells this session to do one heartbeat:
+At stage 4, after the first lanes start, load `CronCreate` with ToolSearch and create one recurring, session-only job (not durable). Use the cron `17,47 * * * *` (twice an hour, off the :00 and :30 marks). Check the kill switch first (`bash ~/.claude/autonomy.sh check`): with the switch on, create no job. Use this prompt, a tested template. Fill in `<project>`, `<board list>` and `<needs-you tickets>`:
 
-1. Check the kill switch (`bash ~/.claude/autonomy.sh check`). On, delete the job and stop.
-2. Run `mcp__ccd_session_mgmt__list_sessions` with `{"linked": true}` and `bash ~/.claude/claims.sh list`.
-3. A lane that failed, or is idle and still has open rows: send it one nudge with `SendMessage` ("take the next row"). Never message a lane that works now.
-4. A free dispatchable ticket (in the plan or next in the cut, no live claim, not `needs-you`, not `blocked`): give it to an idle lane of the same repo and surface. Else start a new lane when `mem-budget.sh` exits 0 and the lane count is below the cap. A refused `start_session` makes a background agent (see "Coordinate").
-5. Never touch a `needs-you` ticket. Write state changes to the Work Monitor.
-6. Nothing left (no open row, no free ticket, no working lane): delete the job with `CronDelete` and do "Closing the day".
+```
+<project> lane heartbeat (coordinator check, read-mostly). Board list: <board list>. Needs-you tickets: <needs-you tickets>.
+0) Run `bash ~/.claude/autonomy.sh check`. Non-zero: delete this job with CronDelete and stop.
+1) Call mcp__ccd_session_mgmt__list_sessions {"linked": true}.
+2) For each lane session:
+   - "working": do nothing. An "idle" lane whose last report says its own background agents still run also counts as working.
+   - "needs_input": tell the user in one line which lane waits and why (read its last event with list_events).
+   - "failed", or "idle"/"unread" while its ticket list still has open tickets on the board that are not in review or done:
+     send it one SendMessage: "Continue with your next ticket; report only when the list is done or a real blocker appears."
+   - Finished, and other dispatchable tickets remain that no live claim holds (bash ~/.claude/claims.sh list): give them to an
+     idle lane by SendMessage, or start one new lane if memory allows (bash ~/.claude/mem-budget.sh exit 0) and at most 3 lanes run.
+     A refused start_session: run the lane as a background agent.
+3) Never message a working lane, never duplicate a claim, never touch needs-you tickets.
+4) If all lanes are done and nothing dispatchable is left, delete this job with CronDelete, do "Closing the day", and report the final state once.
+Keep the reply to one or two lines unless something changed.
+```
+
+Write each state change that a heartbeat finds to the Work Monitor. When the needs-you list changes, delete the job and create it again with the new list.
 
 A job lives only while this session runs, so the heartbeat stops when the user closes it. Without `CronCreate`, say so in one line in the plan report.
 
