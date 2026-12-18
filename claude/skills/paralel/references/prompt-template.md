@@ -31,6 +31,7 @@ Ticket: <ticket id> — statuses <exact list>. Move it to in progress when you s
 Do NOT: open a PR, merge, push to the feature branch or main, deploy, or change hosted config or data,
   unless the user authorised that exact action in chat (quote it).
 If a product or security decision is open: implement the rest and list the question. Don't guess.
+Keep going: when one item ends, take the next item at once. Report only at the end or on a real blocker.
 Report: the branch and head SHA, what was verified (with numbers), open questions, and what wasn't verified.
 ```
 

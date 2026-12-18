@@ -35,6 +35,7 @@ ALLOW=(
   "start-work/references/monitor.md|asks? the (user|person)|a sign-in that only I can do"
   "test-in-chrome/SKILL.md|ask before|A message to other people"
   "start-browser/SKILL.md|asks? the (user|person)|the facts permit two different results"
+  "start-work/references/coordinates.md|asks? the (user|person)|the facts permit two different results"
   "merge-when-green/SKILL.md|asks? the (user|person)|permission check of Claude Code"
   "paralel/references/keep-it-running.md|asks? the (user|person)|permission check of Claude Code"
   "paralel/references/keep-it-running.md|(user|person)'s (own )?yes|permission check of Claude Code"
