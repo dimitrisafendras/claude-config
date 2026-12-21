@@ -4,6 +4,8 @@
 
 Write all answers to me in ASD-STE100 Simplified Technical English. The full rules are in the "ASD-STE100" output style (`~/.claude/output-styles/ste.md`). Use this format only.
 
+Keep answers short. Give the result and only the details that I need to act. Do not repeat what I already know.
+
 ## Ship loop
 
 When I approve a change and tell you to ship it ("ship it", "push to production", "merge"), take the change to production in one run. Do not ask questions and do not send status reports on the way.
@@ -75,6 +77,7 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 - Use Fable only for the task that I switch it on for. Never start a session, an agent or a workflow on Fable unless I ask.
 - Never comment on, edit, reassign or take over the tickets, PRs or branches of other people. Report them.
 - In a checkout that other sessions also edit, stage only the paths that you name. Never use `git add -A`.
+- Send Teams messages from Teams in Chrome (claude-in-chrome), not through the Microsoft 365 connector.
 
 ## Memory
 
