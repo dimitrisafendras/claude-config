@@ -24,7 +24,7 @@
     "typescript-lsp@claude-plugins-official": true,
     "vercel@claude-plugins-official": false
   },
-  "model": "claude-opus-5-5",
+  "model": "opus",
   "outputStyle": "ASD-STE100",
   "permissions": {
     "allow": [
