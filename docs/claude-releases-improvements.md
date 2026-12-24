@@ -2,9 +2,18 @@
 
 The updates that we made to this setup (skills, mods, routines, settings), each with the pull request and, where there is one, the item of the Claude releases digest that it came from. Months are newest first. The weekly routine adds the pull requests that were merged since its last run.
 
-Last update: 2026-12-24 (pull requests 1 to 88; small ones on the same subject share one entry)
+Last update: 2026-12-24 (pull requests 1 to 89; small ones on the same subject share one entry)
 
 ## December 2026
+
+### One weekly-setup routine replaces five Monday routines
+2026-12-24 · PR #89 · Routines
+
+`routines/weekly-setup.md` runs loop health, the memory review, the setup audit, the Setup Map and this digest in one run, and writes one report. It replaces `weekly-setup-audit`, `weekly-claude-releases`, `loop-health`, `setup-map` and `memory-review`. A limit or a failure ends one part, not the run.
+
+**Why here:** The digest uses the audit and the `/skill-doctor` table of the same run, so they run once. Each part writes its section at once, so a stalled run keeps the parts before it.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/89)
 
 ### The default model is the opus alias
 2026-12-21 · PR #88 · Settings

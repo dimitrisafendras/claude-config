@@ -74,6 +74,8 @@ Digest item: [Claude Opus 5.6 and Claude Sonnet 5.6](https://www.anthropic.com/c
 
 - **All mods:** `claude plugin validate` says that no mod has a license. This matters only if a mod goes to the plugin directory.
 
+- **claude/scripts/setup-map.sh:5:** the comment says that the routine `setup-map` runs the script. That routine is now part 4 of `weekly-setup` (PR #89). Fix: change the name in the comment. Mechanical.
+
 - **Engines ranges:** all 15 ranges in the mods include v2.1.358.
 
 - **claude/settings.json, plugins with no recent use:** `/skill-doctor` found no use of `code-review`, `code-simplifier`, `claude-md-management` and `claude-code-setup` in 201 days, and of `rust-analyzer-lsp` in 167 days. The one skill of `feature-dev` was never used. Fix: set them to `false`. Decision for the user.
