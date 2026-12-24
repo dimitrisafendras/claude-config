@@ -6,7 +6,7 @@ Covered to: 2026-11-24
 Covered from: 2026-05-24
 Last update: 2026-11-24 (added mod backdrops)
 
-Sources: the Claude Code [CHANGELOG.md](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) with the [release dates](https://github.com/anthropics/claude-code/releases), the [Claude Code docs](https://code.claude.com/docs/llms.txt), the [Anthropic newsroom](https://www.anthropic.com/news) and the [Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview). The routine `routines/weekly-claude-releases.md` adds new items every Monday. Small changes, bug fixes, settings tweaks, older models, API-only, gateway, self-hosted runner and admin-only items are not in this digest.
+Sources: the Claude Code [CHANGELOG.md](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) with the [release dates](https://github.com/anthropics/claude-code/releases), the [Claude Code docs](https://code.claude.com/docs/llms.txt), the [Anthropic newsroom](https://www.anthropic.com/news) and the [Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview). The routine `routines/weekly-setup.md` adds new items every Monday. Small changes, bug fixes, settings tweaks, older models, API-only, gateway, self-hosted runner and admin-only items are not in this digest.
 
 ## November 2026
 
