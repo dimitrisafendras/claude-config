@@ -2,7 +2,7 @@
 # setup-map.sh: build the Setup Map, one HTML page of the skills, mods, routines, scripts and flows.
 # Usage: setup-map.sh [output.html]   prints the path of the file it wrote.
 # The facts come from this repo and the recorded profile, so each run is current. It changes nothing else.
-# The routine `setup-map` runs this and publishes the page as an artifact.
+# The routine `weekly-setup` (part 4) runs this and publishes the page as an artifact.
 # Environment: SETUP_MAP_CORE (the repo), SETUP_MAP_PROFILE (the profile folder; empty means the core alone), SETUP_MAP_OUT (default output).
 set -euo pipefail
 D="${HOME}/.claude"

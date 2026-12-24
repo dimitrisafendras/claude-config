@@ -23,6 +23,8 @@ Author: <name> <work email>, set with `git config --local user.email` in every c
   Reviewers reject commits from a personal address.
 Review: an independent reviewer will check your work, so list every claim precisely (test names and counts, what
   you proved and how, what you could not run).
+Scratch files: all agents of a session share one scratchpad folder. Put the ticket or the sub-branch in each
+  file name (`<sub>-pr-body.md`, not `pr-body.md`), so no agent overwrites the file of another.
 Local infra: don't start Docker, containers or local clusters. Rely on CI and mark local-only checks unverified.
 Ticket: <ticket id> — statuses <exact list>. Move it to in progress when you start, or to blocked with a
   comment if you stop on a real problem. The dispatcher makes every other move. Don't comment on routine
