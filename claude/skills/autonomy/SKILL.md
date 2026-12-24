@@ -20,7 +20,7 @@ The loops run flows with no person in them. This skill shows them, stops them an
 
 ## Manual trigger
 
-Loops: `morning-prep`, `project-daily`, `sweep`, `config-loop`, `weekly-setup-audit`, `weekly-claude-releases`, `nightly-cleanup`, `repo-sync`.
+Loops: `morning-prep`, `project-daily`, `sweep`, `config-loop`, `weekly-setup`, `nightly-cleanup`, `repo-sync`.
 
 1. Run `bash ~/.claude/autonomy.sh run <loop>`. The script checks the kill switch, writes the stamp and prints the prompt of the loop.
 2. If the script refuses (kill switch on, unknown loop), say why and stop. Do not work around it.

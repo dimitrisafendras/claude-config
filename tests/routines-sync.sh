@@ -16,9 +16,9 @@ files=0; for f in "$ROOT"/routines/*.md; do case "$(basename "$f")" in README.md
 # A routine with two times gives two lines.
 extra=$(grep -l '^schedule: \[' "$ROOT"/routines/*.md | wc -l | tr -d ' ')
 chk "one line for each routine (and each extra time)" "$n" "$((files + extra))"
-cron=$(sed -n 's/^schedule: "\([^"]*\)".*/\1/p' "$ROOT/routines/loop-health.md")
-printf '%s\n' "$out" | grep -qxF "loop-health${tab}${cron}${tab}Read ~/.claude/routines/loop-health.md and do exactly what it says." \
-  || { echo "FAIL: no exact line for loop-health (cron $cron)"; fail=1; }
+cron=$(sed -n 's/^schedule: "\([^"]*\)".*/\1/p' "$ROOT/routines/weekly-setup.md")
+printf '%s\n' "$out" | grep -qxF "weekly-setup${tab}${cron}${tab}Read ~/.claude/routines/weekly-setup.md and do exactly what it says." \
+  || { echo "FAIL: no exact line for weekly-setup (cron $cron)"; fail=1; }
 if printf '%s\n' "$out" | grep -Eq '^(project-daily|project-morning|README)'; then echo "FAIL: a template or the README gives a task"; fail=1; fi
 # Every line has three columns and a prompt of one line.
 bad=$(printf '%s\n' "$out" | awk -F'\t' 'NF != 3 || $3 !~ /^Read ~\/\.claude\/routines\/[a-z-]+\.md and do exactly what it says\.$/' | wc -l | tr -d ' ')
