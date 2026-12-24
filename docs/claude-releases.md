@@ -2,13 +2,69 @@
 
 The big new features that Anthropic released for Claude, and the changes that affect the daily workflow of this setup (skills, mods, routines, worktrees, the PR flow). Each item has what it does, why it helps this setup, and a link to the source. Months are newest first.
 
-Covered to: 2026-11-24
+Covered to: 2026-12-24
 Covered from: 2026-05-24
-Last update: 2026-11-24 (added mod backdrops)
+Last update: 2026-12-24 (Opus 5.6 and Sonnet 5.6, skills from MCP servers, the mods API)
 
 Sources: the Claude Code [CHANGELOG.md](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) with the [release dates](https://github.com/anthropics/claude-code/releases), the [Claude Code docs](https://code.claude.com/docs/llms.txt), the [Anthropic newsroom](https://www.anthropic.com/news) and the [Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview). The routine `routines/weekly-claude-releases.md` adds new items every Monday. Small changes, bug fixes, settings tweaks, older models, API-only, gateway, self-hosted runner and admin-only items are not in this digest.
 
+## December 2026
+
+### Claude Opus 5.6 and Claude Sonnet 5.6
+2026-12-21 · v2.1.354 · Models
+
+The new default Opus (`claude-opus-5-6`, $4/$20 per million tokens) and Sonnet (`claude-sonnet-5-6`, $2/$10 per million tokens) models on most plans, both with 1M context. The prices are the same as for the 5.5 models. Effort starts at medium on both, and an effort level or auto-compact window that you saved for a 5.5 model does not carry over. The `opus` and `sonnet` aliases use the new models from this version.
+
+**Why here:** The default model of this setup is the `opus` alias, and the lanes, agents and mods use aliases too, so they all move to 5.6 with no edit. Check that the effort levels of the `paralel` skill still fit.
+
+[Source](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
+
+### Skills from MCP servers
+2026-12-18 · v2.1.332, v2.1.353 · MCP
+
+An MCP server can provide skills next to its tools. They show as `<server>:<skill>` in the `/` menu, and Claude can load them by itself. They came as a beta in v2.1.332 and are generally available from v2.1.353. They are on for Pro, Max and Ultra plans. Team and Enterprise plans have them off until the organization turns them on, and on by default from 2027-01-21. They do not work in `claude -p` or cloud scheduled tasks.
+
+**Why here:** A connected server can add skills that this repo does not hold, so the skill list can grow with no pull request. Use a permission rule to block the skills of a server that you do not want.
+
+[Source](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers)
+
+### /code-review reads REVIEW.md, reviews a stack and can be tested
+2026-12-17 · v2.1.333, v2.1.334, v2.1.347, v2.1.352 · Claude Code
+
+Local `/code-review` now follows the root `REVIEW.md` of the default branch (v2.1.333) and `REVIEW.md` files in folders above a change (v2.1.334). `/eval-builder` (beta, v2.1.347) runs the review on your past pull requests and shows which known bugs it catches. `/code-review --stack` (v2.1.352) reviews a branch and the branches that it is stacked on in one run, with the findings grouped by branch.
+
+**Why here:** Review rules of a repo can live in one file that the built-in review reads, and `/eval-builder` shows if a rule helps. The reviewer step of `paralel` uses its own agent and does not name this file now.
+
+[Source](https://code.claude.com/docs/en/code-review-local)
+
+### Up to 64 subagents at once
+2026-12-16 · v2.1.349 · Claude Code
+
+The default limit on subagents that run at the same time in a session goes from 20 to 64, or to 32 on a computer with 4 GB of memory or less. `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` sets another limit.
+
+**Why here:** The `paralel` skill and the `memory-governor` mod keep the number of agents small to protect the memory. The built-in limit is now a much weaker second guard.
+
+[Source](https://github.com/anthropics/claude-code/releases/tag/v2.1.349)
+
+### Auto mode checks more, and offers to allow a blocked action
+2026-12-14 · v2.1.340, v2.1.345, v2.1.347, v2.1.353 · Permissions
+
+Auto mode can now block browser and simulator actions of MCP servers, such as Playwright clicks, even when a rule allows them (v2.1.340). It ignores approvals from hooks of skills, commands and agents; hooks in settings and plugins can still approve (v2.1.345). When Claude stops after a block, a prompt lets you allow the action: `ctrl+x y` always, `ctrl+x o` one time (v2.1.347). Claude also sees your block rules, so it meets them less often (v2.1.353).
+
+**Why here:** A lane or a staging check can stop at a browser click that worked before, and an allow rule does not always help. The mods are plugins, so their approvals still count.
+
+[Source](https://github.com/anthropics/claude-code/releases/tag/v2.1.347)
+
 ## November 2026
+
+### A large addition to the mods API
+2026-11-30 · v2.1.333 · Mods
+
+One release with many new parts for mods. State: compare-and-set in `$.store` and on files (`ifVersion`), and values in `$.state` that survive a resume and compaction (`lasts: "transcript"`). Sessions: a `session.state` event (busy, waiting, idle), `$.session.load`, and a `session.load` event that a mod can veto. Prompts: `wait: false` and `consent` on `$.prompt.submit`. Tools: traits such as read-only and destructive on `$.tool.register`. Models: `$.model.stream`, and `schema` for JSON replies. Interface: `$.ui.render`, key events and an `Ask` render site above a permission prompt.
+
+**Why here:** The mods of this repo coordinate many sessions. Compare-and-set and the session state event can replace code that they wrote by hand.
+
+[Source](https://github.com/anthropics/claude-code/releases/tag/v2.1.333)
 
 ### Mods can set a backdrop and the color scheme
 2026-11-24 · v2.1.319 · Mods
