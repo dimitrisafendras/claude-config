@@ -17,6 +17,7 @@ Run `bash ~/.claude/mem-budget.sh` from any folder. `install.sh` links it from `
 1. **Measure first.** Run the script before every spawn. Exit 1 means wait.
 2. **Sessions:** start no more lanes than `room_for_heavy_jobs + 1`, and never more than 4 active sessions on a 24 GB machine, counting sessions already running. Archive a session as soon as its PRs merge: idle sessions still hold their MCP servers.
 3. **Agents:** the plan sets the count per session: `min(independent subtasks, room, 3 per lane)` (`plan-the-fan-out.md`). Reads and edits cost little; every heavy job still waits on the script.
+   Before more than 5 agents with their own worktree, read the free disk space with `df -h ~`: each worktree can hold 1–2 GB. With less than 20 GB free, clean up the merged worktrees first (`cleaning-up-worktrees.md`).
 4. **Heavy jobs:** every lane runs the script before a full suite, `npm ci`, a dev server or a simulator, and waits (re-check every few minutes) on exit 1. Locally run targeted tests for touched files; CI runs the full suite. Never two `npm ci` at once in one lane; stop dev servers and Metro when done.
 5. **Coordinator watch:** re-run the script whenever a lane reports and before starting anything new. If free memory drops under the floor, tell the busiest lane to pause its next heavy step, and do not start new lanes until it recovers.
 6. **Start only what the task needs, and stop it when the step ends.**

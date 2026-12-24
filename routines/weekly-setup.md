@@ -45,7 +45,7 @@ Find the loops that stopped; do not repair them. Run no loop, and stamp no other
    - **late**: the last run is older than twice its period.
    - **ok**: all the others.
 5. For each loop that never ran or is late:
-   - A loop that never ran: write a needs-you line in the report: "<loop>: never ran. Register its scheduled task, or remove the routine." If step 2 said `missing` for it, one line is enough. For a template (`project-daily`, `project-morning`) add: "a template runs only when a project task uses it".
+   - A loop that never ran: write a needs-you line in the report: "<loop>: never ran. Register its scheduled task, or remove the routine." If step 2 said `missing` for it, one line is enough. A template (`project-daily`, `project-morning`) that never ran gets no needs-you line: it runs only when a project task uses it. Put "never ran (template)" in the table only.
    - A loop that is late: add one decision record with `bash ~/.claude/decisions.sh add --id loop-health-<loop> --question "<loop> last ran <time>, its period is <period>. Run it now?" --option "run it now with /autonomy run <loop>" --option "leave it" --default "leave it" --deadline <the next day 09:00, ISO time> --src weekly-setup`. The same id replaces an open record, so there is never a second one.
    - Do not write a record or a line for an `ok` loop.
 6. Do not mark `weekly-setup` as "never ran": this run is that loop, and it writes its stamp at the end. When it is late, write that in the section only.
