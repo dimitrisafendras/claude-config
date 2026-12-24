@@ -28,7 +28,7 @@ Every loop adds one line to `~/.claude/autonomy/events.jsonl` for what it decide
 
 ## The install is part of the flow
 
-Every routine starts with `autonomy.sh check`. Exit 1 is the kill switch: the routine stops and says nothing. A missing script (exit 127) is an old install: the routine writes a report and a decision record (`install-drift`), and `/autonomy status` shows the open decision records. At the start of each session the `connect-doctor` mod compares the repo with `~/.claude` and says the same, with the fix: run `install.sh` in the main checkout. The scheduled tasks hold one line each (`Read ~/.claude/routines/<name>.md and do exactly what it says.`); `routines-sync.sh list` prints them, and `loop-health` reports a task that is missing or drifted.
+Every routine starts with `autonomy.sh check`. Exit 1 is the kill switch: the routine stops and says nothing. A missing script (exit 127) is an old install: the routine writes a report and a decision record (`install-drift`), and `/autonomy status` shows the open decision records. At the start of each session the `connect-doctor` mod compares the repo with `~/.claude` and says the same, with the fix: run `install.sh` in the main checkout. The scheduled tasks hold one line each (`Read ~/.claude/routines/<name>.md and do exactly what it says.`); `routines-sync.sh list` prints them, and `weekly-setup` reports a task that is missing or drifted.
 
 A lane calls the tool `mcp__ops-board__lane` (`claim`, `update`, `release`): it runs `claims.sh` and writes the lane row in the paralel ledger in one call, so `ops-board` finds a silent or dead lane from facts that code wrote.
 
@@ -58,7 +58,7 @@ Person needed: a failed deploy or failed verify (decision record), a sign-in pag
 
 ## 4. Change the setup
 
-Skills `ship-mod`, `setup-audit`, `sync-prefs`. Trigger: routines `weekly-setup-audit`, `weekly-claude-releases`, `loop-health`, `setup-map`, `config-loop`, `repo-sync`; or `/ship-mod`. `loop-health` finds the loops that never ran or are late; `setup-map` republishes the Setup Map page.
+Skills `ship-mod`, `setup-audit`, `sync-prefs`. Trigger: routines `weekly-setup`, `config-loop`, `repo-sync`; or `/ship-mod`. `weekly-setup` finds the loops that never ran or are late, reviews the memories, audits the repo, republishes the Setup Map page and updates the Claude releases digest.
 
 **Local-first rule for a mod change:** edit the mod in the main checkout, run `/reload-plugins`, and use it. Open one PR only after the person approves the result. Then `ship-mod` commits, opens the PR and hands it to ci-watch, which merges it on green. On the merge turn `ship-mod` pulls main and installs.
 
@@ -75,10 +75,7 @@ Person needed: the approval of a mod change. The loops open PRs for the setup; t
 | lane loop | Do the work | event (`ci-watch`), `/autonomy run lane <ticket>` |
 | `nightly-cleanup` | After the merge | routine |
 | `config-loop` | Change the setup | routine |
-| `weekly-setup-audit` | Change the setup | routine |
-| `weekly-claude-releases` | Change the setup | routine |
-| `loop-health` | Change the setup | routine |
-| `setup-map` | Change the setup | routine |
+| `weekly-setup` | Change the setup | routine |
 | `repo-sync` | Change the setup | routine |
 
 Every loop runs by hand with `/autonomy run <loop>`.

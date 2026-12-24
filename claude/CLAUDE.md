@@ -84,7 +84,7 @@ A mod in `mods/` can refuse a call, change a setting or start a turn on its own.
 - A memory holds facts of one project or one computer that the repository does not record.
 - A rule that changes your behavior in all projects is not a memory. Propose it as a line in `claude/CLAUDE.md` or in a skill, by pull request to this setup. Then delete the memory.
 - A memory that names a file, a script, a mod or a flag: check that it still exists before you act on it. If the memory is wrong, correct it or delete it.
-- The weekly routine `memory-review` reports stale and contradictory memories.
+- The weekly routine `weekly-setup` reports stale and contradictory memories.
 
 ## Profile
 
