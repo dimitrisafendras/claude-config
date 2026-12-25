@@ -202,78 +202,43 @@ skill_text = dict(sources)
 for q in glob.glob(CORE + '/routines/*.md'):
     f = front(q); n = f.get('name', os.path.basename(q)[:-3])
     if kind_of.get(n) == 'routine': sources[n] = read_all([q]) + "\n" + " ".join('`%s`' % x.strip() for x in f.get('skills', '').strip('[]').split(',') if x.strip())
+# A script or a mod calls a script when its code names it. A comment line is not code.
+def code_of(paths): return "\n".join(l for l in read_all(paths).split("\n") if not re.match(r'\s*(#|//|\*|/\*)', l))
+for q in glob.glob(CORE + '/claude/scripts/*.sh'):
+    if os.path.basename(q) != 'setup-map.sh': sources[os.path.basename(q)] = code_of([q])   # this script names parts in the text of the page
+for root in (CORE + '/mods', PROF + '/mods'):
+    for q in glob.glob(root + '/*/.claude-plugin/plugin.json'):
+        d = os.path.dirname(os.path.dirname(q))
+        sources.setdefault(json.load(open(q))['name'], code_of(sorted(glob.glob(d + '/hooks/*.ts*'))))
+def script_ref(n): return re.compile(r'(?<![\w-])' + re.escape(n) + r'(?![\w-])') if n.endswith('.sh') else mod_ref(n)
 edges = {}   # (from, to) -> 'c' for a call, 'h' for a hint
 for src, text in sources.items():
     if src not in kind_of: continue
     for n, k in kind_of.items():
-        if n == src: continue
+        if n == src or (kind_of[src] in ('mod', 'script') and k != 'script'): continue
         if k == 'skill' and kind_of[src] == 'skill':
             if n in declared.get(src, []): edges[(src, n)] = 'c'
             elif skill_ref(n).search(text): edges[(src, n)] = 'h'
             continue
-        hit = (k == 'skill' and skill_ref(n).search(text)) or (k == 'script' and n.endswith('.sh') and n in text) or (k == 'mod' and mod_ref(n).search(text))
+        hit = (k == 'skill' and skill_ref(n).search(text)) or (k == 'script' and script_ref(n).search(text)) or (k == 'mod' and mod_ref(n).search(text))
         if hit: edges[(src, n)] = 'c'
-linked = {x for ed in edges for x in ed}
 ORDER = ['routine'] + ['l%d' % l for l, _, _ in LAYERS] + ['l0', 'mod', 'script']
-g_nodes = [n for g in ORDER for n in sorted(kind_of) if group_of(n) == g and (kind_of[n] == 'skill' or n in linked)]
-# The picture is a UML component diagram. Each group is a package: the triggers, the layers of the skills from the
-# top to the bottom, then the mods and the scripts. Each part is a component in its package. A call is an arrow.
-# The layers go down the page, so a call between two layers goes down.
-UW, PAD, BH, BG, RG = 1000, 22, 28, 14, 12   # width, side padding of a package, box height, box gap, row gap
-packages = [('routine', '«trigger» routines')] + [('l%d' % l, '«layer %d» %s' % (l, name)) for l, name, _ in LAYERS] \
-    + [('l0', '«skill» no layer'), ('mod', '«component» mods'), ('script', '«component» scripts and agents')]
-gy, pk_boxes, y = {}, [], 8   # gy: part -> (x, y, width)
-for g, label in packages:
+g_nodes = [n for g in ORDER for n in sorted(kind_of) if group_of(n) == g]
+# The picture shows one part at a time: the parts that call it, the part, and the parts that it calls. The script of
+# the page draws it. Above it is the index: each part of the setup, one row for each group. A group with no part has no row.
+groups = [('routine', 'routines', 'a schedule starts them')] + [('l%d' % l, '%d %s' % (l, name), what) for l, name, what in LAYERS] \
+    + [('l0', 'skills', 'in no layer'), ('mod', 'mods', 'code that hooks events of the app'), ('script', 'scripts, agents', 'one exact job for the other parts')]
+ix = []
+for g, label, what in groups:
     members = [n for n in g_nodes if group_of(n) == g]
     if not members: continue
-    rows, used = [[]], 0
-    for n in members:
-        w = max(88, len(n) * 6.7 + 38)
-        if rows[-1] and used + w > UW - 2 * PAD - 12: rows.append([]); used = 0
-        rows[-1].append((n, w)); used += w + BG
-    top = y; y += 32
-    for r in rows:
-        x = (UW - (sum(w for _, w in r) + BG * (len(r) - 1))) / 2.0
-        for n, w in r: gy[n] = (x, y, w); x += w + BG
-        y += BH + RG
-    pk_boxes.append((g, label, top, y - top + 2))
-    y += 40   # room for the arrows between two packages
-UH = y - 30
-gs = ['<svg class="graph uml" id="graph" viewBox="0 0 %d %d" role="img" aria-label="A UML component diagram: the triggers, the layers of the skills, the mods and the scripts as packages, and each call as an arrow. The calls between the layers go down.">' % (UW, UH),
-      '<defs><marker id="uarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1L9 5L1 9" style="fill:none;stroke:var(--ink);stroke-width:1.4"/></marker></defs>']
-for g, label, top, h in pk_boxes:
-    tw = len(label) * 6.3 + 20
-    gs.append('<g class="pk g-%s"><rect x="6" y="%d" width="%.0f" height="17"/><rect x="6" y="%d" width="%d" height="%d"/><text x="15" y="%d">%s</text></g>' % (g, top, tw, top + 17, UW - 12, h - 17, top + 12, e(label)))
-for (a, b), t in sorted(edges.items()):
-    if a not in gy or b not in gy: continue
-    xa, ya, wa = gy[a]; xb, yb, wb = gy[b]; ca, cb = xa + wa / 2.0, xb + wb / 2.0
-    if abs(ya - yb) < 1:      # the same row: a loop below the two boxes
-        d = 'M%.1f %.1f C%.1f %.1f %.1f %.1f %.1f %.1f' % (ca, ya + BH, ca, ya + BH + 24, cb, yb + BH + 24, cb, yb + BH + 1)
-    elif yb > ya:             # down: from the bottom of the caller to the top of the part that it calls
-        k = max(22, (yb - ya - BH) * 0.45)
-        d = 'M%.1f %.1f C%.1f %.1f %.1f %.1f %.1f %.1f' % (ca, ya + BH, ca, ya + BH + k, cb, yb - k, cb, yb - 1)
-    else:                     # up
-        k = max(22, (ya - yb - BH) * 0.45)
-        d = 'M%.1f %.1f C%.1f %.1f %.1f %.1f %.1f %.1f' % (ca, ya, ca, ya - k, cb, yb + BH + k, cb, yb + BH + 1)
-    kind = ' hint' if t == 'h' else (' use' if kind_of[a] in ('mod', 'script') or kind_of[b] in ('mod', 'script') else '')
-    gs.append('<path class="ed%s s-%s" data-s="%s" data-t="%s" data-y="%s" marker-end="url(#uarr)" d="%s"/>' % (kind, group_of(a), e(a), e(b), t, d))
-for n in g_nodes:
-    x, y0, w = gy[n]
-    gs.append('<g class="nd g-%s" data-id="%s" tabindex="0" role="button" aria-label="%s"><rect class="box" x="%.1f" y="%d" width="%.1f" height="%d" rx="3"/><rect class="lug" x="%.1f" y="%d" width="9" height="5"/><rect class="lug" x="%.1f" y="%d" width="9" height="5"/><text x="%.1f" y="%d" text-anchor="middle">%s</text></g>' % (group_of(n), e(n), e(n), x, y0, w, BH, x - 4, y0 + 6, x - 4, y0 + 17, x + w / 2.0 + 5, y0 + 18, e(n)))
-gs.append('</svg>')
-graph_html = "\n".join(gs)
-in_graph = sorted([a, b, t] for (a, b), t in edges.items() if a in gy and b in gy)
+    pts = ''.join('<button type="button" class="pt" data-id="%s" aria-pressed="false">%s</button>' % (e(n), e(n)) for n in members)
+    ix.append('<div class="ixg g-%s" data-g="%s"><b class="ixl" title="%s">%s</b><div class="ixp">%s</div></div>' % (g, g, e(what), e(label), pts))
+index_html = "\n".join(ix)
+in_graph = sorted([a, b, t] for (a, b), t in edges.items() if a in kind_of and b in kind_of)
 graph_data = json.dumps({'n': {n: [group_of(n), about.get(n, ''), 1 if co_of.get(n) else 0] for n in g_nodes}, 'e': in_graph}).replace('</', '<\\/')
 N_EDGES = sum(1 for x in in_graph if x[2] == 'c')
-# The layers as a short listing, and one flag for each group of the graph.
-lay_rows = ['<li class="item g-routine"><span class="nm">0 trigger</span><span class="ds">a routine, a slash command or an event starts something</span></li>']
-for l, name, what in LAYERS:
-    members = ' '.join(sorted(n for n in layer_of if layer_of[n] == l and n in kind_of))
-    lay_rows.append('<li class="item g-l%d"><span class="nm">%d %s</span><span class="ds">%s: %s</span></li>' % (l, l, e(name), e(what), e(members)))
-layers_html = "\n".join(lay_rows)
-flag_names = [('routine', 'routines')] + [('l%d' % l, name) for l, name, _ in LAYERS] + [('mod', 'mods'), ('script', 'scripts')]
-flags_html = "".join('<button type="button" class="g-%s" data-f="%s" aria-pressed="true">--%s</button>' % (g, g, e(nm)) for g, nm in flag_names)
-group_names = json.dumps({'routine': 'routine, layer 0 trigger', 'mod': 'mod', 'script': 'script', 'l0': 'skill, no layer', **{'l%d' % l: 'skill, layer %d %s' % (l, name) for l, name, _ in LAYERS}})
+group_names = json.dumps({g: ('skill, layer ' + label if g[1:].isdigit() and g != 'l0' else {'routine': 'routine', 'mod': 'mod', 'script': 'script or agent', 'l0': 'skill'}[g]) + ' (%s)' % what for g, label, what in groups})
 
 # ---- the details: what a click on a part shows. Each fact comes from the files of the part. ----
 def rel(q):
@@ -353,7 +318,10 @@ except Exception:
     pass
 footer_html = '  '.join(foot)
 
-page = r"""<meta charset="utf-8">
+page = r"""<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Setup Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -438,50 +406,48 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .tail{padding:0 .9rem .6rem;color:var(--dim)}
 @media (max-width:700px){.log{grid-template-columns:6ch minmax(0,1fr) auto}.log .com{grid-column:2/-1}}
 
-/* The filters of the graph: a flag for each kind of part. A flag that is off has a line through it. */
-.flags{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1.8ch;padding:.45rem .9rem;border-bottom:1px solid var(--line)}
-.flags button{font:inherit;font-weight:600;color:var(--k,var(--ink));background:none;border:0;padding:0;cursor:pointer}
-.flags button[aria-pressed="false"]{color:var(--dim);font-weight:400;text-decoration:line-through}
-.flags button:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
-.flags .com{margin-left:auto}
-/* The call graph as a UML component diagram. At rest it shows the calls between the skills and from the routines.
-   The arrows to the mods and the scripts, and the hints, show for the chosen part only. */
-.deps{display:block}
-.deps .scroll{padding:.7rem .5rem .4rem}
-figure{margin:0}
-.graph{display:block;width:100%;min-width:900px;height:auto}
-.graph .pk rect{fill:color-mix(in srgb,var(--k) 5%,var(--panel));stroke:color-mix(in srgb,var(--k) 55%,var(--line));stroke-width:1}
-.graph .pk text{font-family:var(--mono);font-size:10.5px;fill:var(--k)}
-.graph .ed{fill:none;stroke-width:1.2;opacity:.42}
-.graph .ed.use{stroke-dasharray:5 3;opacity:0}
-.graph .ed.hint{stroke-dasharray:1 5;opacity:0}
-.graph .nd{cursor:pointer;outline:none}
-.graph .nd .box{fill:var(--bg);stroke:var(--k);stroke-width:1.1}
-.graph .nd .lug{fill:var(--bg);stroke:var(--k);stroke-width:1}
-.graph .nd text{font-family:var(--mono);font-size:11px;fill:var(--ink)}
-.graph .nd:hover .box,.graph .nd:focus-visible .box{stroke-width:2.2}
-.graph.sel .ed{opacity:.05}
-.graph.sel .ed.use,.graph.sel .ed.hint{opacity:0}
-.graph.sel .ed.on{opacity:1;stroke-width:1.9}
-.graph.sel .ed.on:not(.use):not(.hint){stroke-dasharray:6 4;animation:run .9s linear infinite}
-.graph.sel .ed.hint.on{opacity:.6;stroke-width:1.2}
-.graph.sel .nd{opacity:.3}
-.graph.sel .nd.on{opacity:1}
-.graph.sel .nd.me .box{fill:color-mix(in srgb,var(--k) 26%,var(--bg));stroke-width:2.4}
-figcaption{display:flex;flex-wrap:wrap;gap:.2rem 2.2ch;padding:.2rem .5rem .7rem;color:var(--dim)}
-figcaption svg{width:34px;height:10px;vertical-align:middle;margin-right:.8ch}
-figcaption line{stroke:var(--ink);stroke-width:1.4}
-@keyframes run{to{stroke-dashoffset:-18}}
-.s-routine{stroke:var(--routine)}.s-mod{stroke:var(--mod)}.s-script{stroke:var(--script)}.s-l0{stroke:var(--dim)}.s-l1{stroke:var(--l1)}.s-l2{stroke:var(--l2)}.s-l3{stroke:var(--l3)}.s-l4{stroke:var(--l4)}.s-l5{stroke:var(--l5)}.s-l9{stroke:var(--l9)}
-.man{position:sticky;bottom:0;z-index:2;max-height:30vh;overflow:auto;padding:.8rem 1rem 1rem;display:flex;flex-direction:column;gap:.1rem;min-width:0;background:var(--raised);border-top:1px solid var(--line);border-radius:0 0 10px 10px}
-.man h4{font:inherit;font-weight:600;color:var(--dim);margin:.7rem 0 .1rem;letter-spacing:.06em}
-.man h4:first-child{margin-top:0}
-.man p{margin:0 0 0 2ch;color:var(--ink);overflow-wrap:anywhere}
-.man p .kc{font-size:1.05em}
-.man .list{margin:0 0 0 2ch;display:flex;flex-wrap:wrap;gap:.1rem 1.6ch}
-.man button{font:inherit;font-weight:600;color:var(--k);background:none;border:0;padding:0;cursor:pointer;text-align:left}
-.man button:hover,.man button:focus-visible{text-decoration:underline;outline:none}
-.man .nil{color:var(--dim)}
+/* The index of the parts: one row for each group. The chosen part is solid, the parts that it touches keep their color. */
+.ixg[hidden],.trail[hidden]{display:none}
+.ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
+.ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
+.ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
+.ixp{display:flex;flex-wrap:wrap;gap:.15rem .5ch;align-content:flex-start}
+.pt{font:inherit;color:var(--ink);background:none;border:1px solid transparent;border-radius:5px;padding:.05rem .8ch;cursor:pointer;white-space:nowrap}
+.pt:hover{background:color-mix(in srgb,var(--k) 16%,transparent)}
+.pt:focus-visible{outline:2px solid var(--skill);outline-offset:1px}
+.pt.no{color:var(--dim)}
+.pt.near{color:var(--k);border-color:color-mix(in srgb,var(--k) 55%,transparent)}
+.pt[aria-pressed="true"]{background:var(--k);border-color:var(--k);color:var(--bg);font-weight:600}
+/* One part and its calls. The columns are callers, the part, calls. The wires are drawn by the script of the page. */
+.trail{display:flex;flex-wrap:wrap;gap:.1rem 1ch;padding:.55rem .9rem 0;color:var(--dim)}
+.trail button{font:inherit;color:var(--k);background:none;border:0;padding:0;cursor:pointer}
+.trail button:hover,.trail button:focus-visible{text-decoration:underline;outline:none}
+.fv{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.1fr);gap:0 clamp(2.6rem,6vw,4.6rem);padding:.8rem .9rem 1.1rem;min-height:25rem}
+.fv>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.fc{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.fc h4,.fm h4{font:inherit;font-weight:600;color:var(--ink);margin:0 0 .3rem}
+.fc.in{align-items:flex-end}
+.fc.out{align-items:flex-start}
+.fc{gap:.5rem}
+.fc h4{margin:0}
+.grp{border:1px solid color-mix(in srgb,var(--k) 55%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--k) 5%,var(--panel));padding:.3rem .5rem .4rem;max-width:100%}
+.grp h5{font:inherit;font-size:.86em;color:var(--k);margin:0 .8ch .1rem}
+.grp div{display:flex;flex-wrap:wrap;gap:.05rem .2ch}
+.grp.next{border-style:dashed;background:none}
+.grp .pt{white-space:normal;overflow-wrap:anywhere;text-align:left}
+.fc p{margin:0;color:var(--dim);max-width:26ch}
+.fm{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.card{position:relative;z-index:1;border:2px solid var(--k);border-radius:9px;background:color-mix(in srgb,var(--k) 9%,var(--panel));padding:.9rem 1rem 1rem}
+.card .big{font-size:1.4em;font-weight:700;color:var(--k);overflow-wrap:anywhere;line-height:1.2}
+.card p{margin:.35rem 0 0;color:var(--ink);overflow-wrap:anywhere}
+.card p.com{color:var(--dim)}
+.card button{font:inherit;font-weight:600;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.25rem .8rem;margin-top:.7rem;cursor:pointer}
+.card button:hover{border-color:var(--k)}
+.card button:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
+.wire{fill:none;stroke:var(--k);stroke-width:1.8;opacity:.8}
+.wire.dash{stroke-dasharray:4 4;opacity:.45}
+.tip{fill:var(--k)}
+@media (max-width:760px){.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
 
 
 /* The listings: a name, then what it does as a comment. */
@@ -535,7 +501,7 @@ td.kind{font-family:var(--mono);font-weight:600;font-size:.84rem;color:var(--k,v
 .rule{margin:1.2rem 0 0;font-family:var(--display);font-weight:500;font-size:clamp(1.15rem,2.6vw,1.5rem);line-height:1.3;letter-spacing:-.01em;max-width:32ch;text-wrap:balance}
 .rule b:nth-of-type(1){color:var(--skill)}.rule b:nth-of-type(2){color:var(--mod)}.rule b:nth-of-type(3){color:var(--routine)}
 footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76rem}
-@media (prefers-reduced-motion:reduce){.cur,.ln.st,.log.next,.grid.in .item,.grid.in .log,.graph.sel .ed.on:not(.use):not(.hint){animation:none}}
+@media (prefers-reduced-motion:reduce){.cur,.ln.st,.log.next,.grid.in .item,.grid.in .log{animation:none}}
 </style>
 <div class="wrap">
 <header>
@@ -593,23 +559,14 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 
 <section id="graph-s">
 <div class="head"><h2>How the parts connect</h2><span class="n">@@N_EDGES@@ calls</span></div>
-<p class="sub">The skills are in layers, and a skill calls only a skill of its own layer or of a layer below it. Thus each call goes down the list. One color marks one layer.</p>
-<div class="term" style="margin-bottom:.6rem"><div class="cmd"><b>$</b>cat ~/.claude/layers.conf</div>
-<ul class="rows">
-@@LAYERS@@
-</ul></div>
-<p class="sub">The diagram is a UML component diagram. A package is a layer, a box is a part, and an arrow is one call, in the color of the part that makes it. The layers go down the page, so a call between two layers points down. Select a part to see what it does, what it calls and what calls it. To remove parts, type a part of their name after <code>grep -v</code> (some words with a space between them remove more), or set a flag to off.</p>
-<div class="term"><label class="cmd" for="f2"><b>$</b>deps --uml | grep -v<input class="find" id="f2" type="search" placeholder="text" aria-label="Hide the parts whose name has this text"></label>
-<div class="flags" id="flags" role="group" aria-label="Kinds of part in the graph">
-@@FLAGS@@<button type="button" data-f="company" aria-pressed="true">--company</button>
-<span class="com" id="gcount"></span></div>
-<div class="deps">
-<figure><div class="scroll">
-@@GRAPH@@
+<p class="sub">Choose a part. On its left are the parts that call it, on its right the parts that it calls. Select a part on either side to go to it. The skills are in layers, from 1 to 9: a skill calls only its own layer or a layer below it.</p>
+<div class="term"><label class="cmd" for="f2"><b>$</b>deps | grep -i<input class="find" id="f2" type="search" placeholder="text" aria-label="Show only the parts whose name has this text"><span class="hint" id="gcount"></span></label>
+<div class="ix" id="ix">
+@@INDEX@@
 </div>
-<figcaption><span><svg viewBox="0 0 34 10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5"/></svg>calls</span><span><svg viewBox="0 0 34 10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke-dasharray="5 3"/></svg>uses a mod or a script (shown for the chosen part)</span><span><svg viewBox="0 0 34 10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke-dasharray="1 5"/></svg>names as a next step (shown for the chosen part)</span></figcaption></figure>
-<div class="man" id="man" aria-live="polite"><h4>NAME</h4><p class="nil">Select a part in the graph.</p></div>
-</div></div>
+<div class="trail" id="trail" role="group" aria-label="The parts that you looked at" hidden></div>
+<div class="fv" id="fv" aria-live="polite"><p class="com">This view needs JavaScript.</p></div>
+</div>
 <script type="application/json" id="gdata">@@GDATA@@</script>
 </section>
 
@@ -684,12 +641,12 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
       nr.appendChild(document.createTextNode(' at '+two(Math.floor(bm/60))+':'+two(bm%60)+(off===0?'':off===1?' tomorrow':' in '+off+' days')))}
   }
   tick();setInterval(tick,30000);
-  // The call graph: one part is chosen. Its arcs and the parts at the other end of them are lit, and the man page says what it does.
-  var G=null,GN=@@GNAMES@@,svg=document.getElementById('graph'),man=document.getElementById('man');
+  // The call graph: one part is chosen, and the view shows the parts that call it and the parts that it calls.
+  var G=null,GN=@@GNAMES@@,fv=document.getElementById('fv'),ix=document.getElementById('ix');
   try{G=JSON.parse(document.getElementById('gdata').textContent)}catch(x){}
   function add(tag,cls,text,to){var el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;to.appendChild(el);return el}
 
-  // The details: a click on a row, a log line or a part in the graph opens one panel with the facts of that part.
+  // The details: a click on a row, a log line or the button of the chosen part opens one panel with the facts of that part.
   var DD={},dr=document.getElementById('dr'),drin=document.getElementById('drin'),scrim=document.getElementById('scrim'),opener=null;
   try{DD=JSON.parse(document.getElementById('ddata').textContent)}catch(x){}
   function list(title,items,fn){if(!items||!items.length)return;add('h4','',title,drin);var u=add('ul','',null,drin);items.forEach(function(s){var li=add('li','',null,u);if(fn)fn(li,s);else li.textContent=s})}
@@ -722,62 +679,78 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     el.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openD(id)}});
   })}
   bindRows('.item[data-id]','data-id');bindRows('.log[data-n]','data-n');
-  function names(title,list){
-    add('h4','',title,man);
-    if(!list.length){add('p','nil','none',man);return}
-    var box=add('div','list',null,man);
-    list.forEach(function(id){var b=add('button','g-'+G.n[id][0],id,box);b.type='button';b.addEventListener('click',function(){pick(id)})});
+  var cur=null,seen=[],wires=[],f2=document.getElementById('f2'),trail=document.getElementById('trail'),gcount=document.getElementById('gcount'),NS='http://www.w3.org/2000/svg';
+  var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){GL[r.getAttribute('data-g')]=r.querySelector('b').textContent});
+  var GO=Object.keys(GL),reads=/^(mod|script)$/;
+  function partButton(id,to){var b=add('button','pt g-'+G.n[id][0],id,to);b.type='button';b.title=G.n[id][1]||'';b.addEventListener('click',function(){pick(id,true)});return b}
+  // One column: a box for each group of parts, in the order of the index. Each box has one wire to the card.
+  function box(c,side,title,g,ids,next){
+    var b=add('div','grp g-'+g+(next?' next':''),null,c);add('h5','',title,b);var d=add('div','',null,b);
+    ids.forEach(function(i){partButton(i,d)});wires.push({b:b,side:side,g:g,dash:next});
   }
-  var vis={},cur=null,off={},f2=document.getElementById('f2'),flags=document.getElementById('flags'),gcount=document.getElementById('gcount'),nds=[],eds=[];
-  function pick(id){
-    if(!G||!svg||!G.n[id]||!vis[id])return;
-    cur=id;var out=[],inn=[];
-    var hint=[];
-    G.e.forEach(function(ed){if(!vis[ed[0]]||!vis[ed[1]])return;if(ed[2]==='h'){if(ed[0]===id)hint.push(ed[1]);return}if(ed[0]===id)out.push(ed[1]);if(ed[1]===id)inn.push(ed[0])});
-    svg.classList.add('sel');
-    eds.forEach(function(p){p.classList.toggle('on',p.getAttribute('data-s')===id||p.getAttribute('data-t')===id)});
-    nds.forEach(function(n){var k=n.getAttribute('data-id');n.classList.toggle('me',k===id);n.classList.toggle('on',k===id||out.indexOf(k)>=0||inn.indexOf(k)>=0)});
-    man.textContent='';
-    add('h4','','NAME',man);var p=add('p','',null,man);add('b','kc g-'+G.n[id][0],id,p);add('span','com','  ('+(GN[G.n[id][0]]||G.n[id][0])+')',p);
-    add('h4','','WHAT IT DOES',man);add('p','',G.n[id][1]||'No description.',man);
-    if(DD[id]){var mb=add('button','',null,man);mb.type='button';mb.textContent='Full details →';mb.style.margin='.3rem 0 0 2ch';mb.addEventListener('click',function(){openD(id)})}
-    names('CALLS',out);names('CALLED BY',inn);if(hint.length)names('NAMES AS A NEXT STEP',hint);
+  function column(cls,title,ids,none){
+    var c=add('div','fc '+cls,null,fv);add('h4','',title+(ids.length?' '+ids.length:''),c);
+    if(!ids.length)add('p','',none,c);
+    GO.forEach(function(g){var m=ids.filter(function(i){return G.n[i][0]===g});if(m.length)box(c,cls,GL[g],g,m)});
+    return c;
   }
-  // The part with the most calls among the parts that stay: a skill first, else any part.
-  function busiest(){
-    var most={},top=null,any=null;
-    G.e.forEach(function(ed){if(ed[2]==='c'&&vis[ed[0]]&&vis[ed[1]])most[ed[0]]=(most[ed[0]]||0)+1});
-    Object.keys(most).forEach(function(k){if(!any||most[k]>most[any])any=k;if(G.n[k][0].charAt(0)==='l'&&(!top||most[k]>most[top]))top=k});
-    return top||any||Object.keys(vis)[0]||null;
-  }
-  // Hide the parts that the filters remove, and each arrow that has lost an end. The other parts keep their places.
-  function layout(){
-    var terms=(f2?f2.value:'').toLowerCase().split(/[\s,]+/).filter(Boolean),calls=0,parts=0;
-    vis={};
-    nds.forEach(function(n){
-      var id=n.getAttribute('data-id'),d=G.n[id],hide=!!off[d[0]]||(d[2]&&off.company)||terms.some(function(t){return id.toLowerCase().indexOf(t)>=0});
-      n.style.display=hide?'none':'';
-      if(!hide){vis[id]=1;parts++}
+  function pick(id,go){
+    if(!G||!fv||!G.n[id])return;
+    var out=[],inn=[],hint=[],d=G.n[id];
+    G.e.forEach(function(x){if(x[0]===id)(x[2]==='h'?hint:out).push(x[1]);else if(x[1]===id&&x[2]==='c')inn.push(x[0])});
+    if(cur&&cur!==id){seen=seen.filter(function(i){return i!==id&&i!==cur});seen.push(cur);seen=seen.slice(-6)}
+    cur=id;wires=[];fv.textContent='';
+    var svg=document.createElementNS(NS,'svg');svg.setAttribute('aria-hidden','true');fv.appendChild(svg);
+    column('in','Called by',inn,d[0]==='routine'?'The schedule starts it, or you do with /autonomy run.':d[0]==='mod'?'No skill names it. The app starts it at an event.':d[0]==='script'?'No other part names it.':'No other part. You start it with /'+id+'.');
+    var mid=add('div','fm g-'+d[0],null,fv),card=add('div','card',null,mid);
+    add('div','big',id,card);add('p','com',((GN&&GN[d[0]])||d[0])+(d[2]?' · company':''),card);add('p','',d[1]||'No description.',card);
+    if(DD[id]){var mb=add('button','','Full details',card);mb.type='button';mb.addEventListener('click',function(){openD(id)})}
+    var c=column('out','Calls',out,reads.test(d[0])?'It calls no script of this setup.':'It calls no other part.');
+    if(hint.length)box(c,'out','names as a next step','l0',hint,true);
+    wires.forEach(function(w){
+      w.p=document.createElementNS(NS,'path');w.p.setAttribute('class','wire g-'+w.g+(w.dash?' dash':''));svg.appendChild(w.p);
+      w.t=document.createElementNS(NS,'path');w.t.setAttribute('class','tip g-'+w.g);svg.appendChild(w.t);
     });
-    eds.forEach(function(p){
-      var ok=vis[p.getAttribute('data-s')]&&vis[p.getAttribute('data-t')];
-      p.style.display=ok?'':'none';if(ok&&p.getAttribute('data-y')==='c')calls++;
-    });
-    if(gcount)gcount.textContent='# '+parts+' parts, '+calls+' calls';
-    if(cur&&vis[cur])pick(cur);else{var t=busiest();if(t)pick(t);else{svg.classList.remove('sel');man.textContent='';add('h4','','NAME',man);add('p','nil','No part is left. Remove a filter.',man)}}
-    try{localStorage.setItem('setup-map-graph2',JSON.stringify({off:off,text:f2?f2.value:''}))}catch(x){}
+    [].forEach.call(ix.querySelectorAll('.pt'),function(b){var i=b.getAttribute('data-id');b.setAttribute('aria-pressed',i===id?'true':'false');b.classList.toggle('near',inn.indexOf(i)>=0||out.indexOf(i)>=0)});
+    trail.textContent='';trail.hidden=!seen.length;
+    if(seen.length){add('span','','back to',trail);seen.slice().reverse().forEach(function(i){var b=add('button','g-'+G.n[i][0],i,trail);b.type='button';b.addEventListener('click',function(){pick(i,true)})})}
+    draw();
+    if(go){var bb=fv.getBoundingClientRect();if(document.activeElement===document.body){card.tabIndex=-1;card.focus({preventScroll:true})}if(bb.top<0||bb.top>innerHeight*.7)fv.scrollIntoView({block:'center'})}
   }
-  if(G&&svg){
-    nds=[].slice.call(svg.querySelectorAll('.nd'));eds=[].slice.call(svg.querySelectorAll('.ed'));
-    nds.forEach(function(n){var id=n.getAttribute('data-id');
-      n.addEventListener('click',function(){pick(id)});n.addEventListener('mouseenter',function(){pick(id)});
-      n.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(id)}})});
-    try{var saved=JSON.parse(localStorage.getItem('setup-map-graph2')||'null');if(saved){off=saved.off||{};if(f2&&typeof saved.text==='string')f2.value=saved.text}}catch(x){off={}}
-    if(flags)[].forEach.call(flags.querySelectorAll('button'),function(b){var k=b.getAttribute('data-f');
-      b.setAttribute('aria-pressed',off[k]?'false':'true');
-      b.addEventListener('click',function(){off[k]=!off[k];b.setAttribute('aria-pressed',off[k]?'false':'true');layout()})});
-    if(f2)f2.addEventListener('input',layout);
-    layout();
+  // The wires: from each group of callers to the left side of the card, and from its right side to each group that it calls.
+  // The ends on the card are spread along its side, in the order of the column, so that no two wires cross.
+  function draw(){
+    var card=fv.querySelector('.card');if(!card)return;
+    var o=fv.getBoundingClientRect(),k=card.getBoundingClientRect();
+    ['in','out'].forEach(function(side){
+      var m=wires.filter(function(w){return w.side===side}),span=Math.min(k.height-28,m.length*20);
+      m.forEach(function(w,i){
+        var r=w.b.getBoundingClientRect(),cy=k.top-o.top+k.height/2+(m.length>1?(i/(m.length-1)-.5)*span:0),by=r.top-o.top+r.height/2;
+        var x1=side==='in'?r.right-o.left:k.right-o.left,y1=side==='in'?by:cy,x2=side==='in'?k.left-o.left:r.left-o.left,y2=side==='in'?cy:by,h=(x2-x1)*.5;
+        w.p.setAttribute('d','M'+x1+' '+y1+'C'+(x1+h)+' '+y1+' '+(x2-h-6)+' '+y2+' '+(x2-6)+' '+y2);
+        w.t.setAttribute('d','M'+(x2-7)+' '+(y2-3.5)+'L'+x2+' '+y2+'L'+(x2-7)+' '+(y2+3.5)+'Z');
+      });
+    });
+  }
+  // The search removes the parts with no match from the index, and each group with no part left. It is not saved.
+  function sift(){
+    var t=(f2.value||'').trim().toLowerCase(),n=0,all=0;
+    [].forEach.call(ix.querySelectorAll('.ixg'),function(r){var left=0;
+      [].forEach.call(r.querySelectorAll('.pt'),function(b){var ok=b.getAttribute('data-id').toLowerCase().indexOf(t)>=0;b.hidden=!ok;all++;if(ok)left++});
+      r.hidden=!left;n+=left});
+    gcount.textContent=t?n+' of '+all+' parts':all+' parts';
+  }
+  if(G&&fv&&ix){
+    var many={};G.e.forEach(function(x){many[x[0]]=(many[x[0]]||0)+1;many[x[1]]=(many[x[1]]||0)+1});
+    [].forEach.call(ix.querySelectorAll('.pt'),function(b){var i=b.getAttribute('data-id');b.classList.toggle('no',!many[i]);b.title=G.n[i][1]||'';b.addEventListener('click',function(){pick(i,true)})});
+    f2.addEventListener('input',sift);
+    f2.addEventListener('keydown',function(ev){if(ev.key==='Enter'){var b=ix.querySelector('.ixg:not([hidden]) .pt:not([hidden])');if(b){ev.preventDefault();pick(b.getAttribute('data-id'))}}});
+    sift();
+    // The first part is the skill with the most calls to other parts.
+    var first=null,most=0;Object.keys(G.n).forEach(function(i){var c=G.n[i][0].charAt(0)==='l'?G.e.filter(function(x){return x[0]===i&&x[2]==='c'}).length:0;if(c>most){most=c;first=i}});
+    pick(first||Object.keys(G.n)[0]);
+    if('ResizeObserver' in window){var ro=new ResizeObserver(draw);ro.observe(fv)}
+    addEventListener('resize',draw);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
   }
   if('IntersectionObserver' in window){
     var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target)}})},{rootMargin:'0px 0px -8% 0px'});
@@ -788,7 +761,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 """
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
-             ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('GRAPH', graph_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('LAYERS', layers_html), ('FLAGS', flags_html), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
+             ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
              ('SKILLS', skills_html), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)

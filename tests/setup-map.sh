@@ -16,11 +16,30 @@ grep -q 'id="kinds"' "$T/map.html" || { echo "FAIL: no What is what section"; fa
 grep -q 'project-morning' "$T/map.html" || { echo "FAIL: routine project-morning missing"; fail=1; }
 grep -q '<li class="log"[^>]*data-m="[0-9]*" data-d="[^"]*" data-n="project-morning"' "$T/map.html" || { echo "FAIL: no log line for project-morning"; fail=1; }
 grep -q 'step</span>(<span class="str">"claim"</span>);' "$T/map.html" || { echo "FAIL: the flows are not code"; fail=1; }
-grep -q 'data-s="start-work" data-t="paralel"' "$T/map.html" || { echo "FAIL: the call graph lacks start-work -> paralel"; fail=1; }
-grep -q 'data-t="claims.sh"' "$T/map.html" || { echo "FAIL: the call graph lacks a call of claims.sh"; fail=1; }
-grep -q 'id="f2"' "$T/map.html" && grep -q 'data-f="company"' "$T/map.html" || { echo "FAIL: the call graph has no filters"; fail=1; }
-grep -q 'class="nd g-l2" data-id="paralel"' "$T/map.html" || { echo "FAIL: paralel has no layer color in the graph"; fail=1; }
-grep -q 'data-f="l3"' "$T/map.html" || { echo "FAIL: no flag for the environment layer"; fail=1; }
+# The call graph: one part at a time. The data has the calls, and the index has each part of the setup once.
+graph() { python3 - "$T/map.html" "$1" <<'PY'
+import json, re, sys
+s = open(sys.argv[1], encoding='utf-8').read()
+g = json.loads(re.search(r'id="gdata">(.*?)</script>', s, re.S).group(1))
+ix = s[s.index('id="ix"'):s.index('id="trail"')]
+print({'dispatch': ['start-work', 'paralel', 'c'] in g['e'],
+       'script': any(x[1] == 'claims.sh' and x[2] == 'c' for x in g['e']),
+       'scriptcall': ['decisions.sh', 'events.sh', 'c'] in g['e'],
+       'layer': g['n']['paralel'][0] == 'l2',
+       'index': sorted(re.findall(r'data-id="([^"]+)"', ix)) == sorted(g['n']),
+       'scripts': len(re.findall(r'data-id=', ix[ix.index('data-g="script"'):])),
+       'empty': sum(1 for r in ix.split('class="ixg')[1:] if 'data-id=' not in r)}[sys.argv[2]])
+PY
+}
+nex=$(ls "$ROOT"/claude/scripts/*.sh "$ROOT"/claude/agents/*.md | wc -l | tr -d ' ')
+chk "start-work calls paralel" "$(graph dispatch)" "True"
+chk "a part calls claims.sh" "$(graph script)" "True"
+chk "a script calls a script" "$(graph scriptcall)" "True"
+chk "paralel is in layer 2" "$(graph layer)" "True"
+chk "the index has each part of the graph" "$(graph index)" "True"
+chk "the index has each script and agent" "$(graph scripts)" "$nex"
+chk "the index has no empty group" "$(graph empty)" "0"
+grep -q 'id="f2"' "$T/map.html" && grep -q 'id="fv"' "$T/map.html" || { echo "FAIL: the call graph has no search or no view"; fail=1; }
 if grep -q '@@' "$T/map.html"; then echo "FAIL: a template token is left in the page"; fail=1; fi
 if SETUP_MAP_CORE="$T/none" bash "$ROOT/claude/scripts/setup-map.sh" "$T/x.html" >/dev/null 2>&1; then echo "FAIL: should refuse a missing repo"; fail=1; fi
 [ "$fail" = 0 ] && echo "setup-map: all tests passed"
