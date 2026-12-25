@@ -25,6 +25,7 @@ e = html.escape
 OUT = os.environ['SM_OUT']
 
 flows = [
+ ("From the board",[("tag ready","you, on the ticket"),("cloud project","one thread for each ticket, a draft PR"),("local test","this computer proves it"),("mark ready","merge when green"),("done","the result and the evidence on the ticket"),("answer:","you reply to a question on the ticket")]),
  ("Start the day",[("07:30","morning-prep loop"),("config sync","pull + install when clean"),("inbox + plan","tickets, ranked"),("/paralel","starts the free tickets")]),
  ("Do the work",[("claim","one owner for each ticket, in all sessions"),("lane","one session for each ticket"),("agents","sub-branches, a reviewer each"),("ci-watch","fix red CI, up to 40 tries"),("merge","on green, by one rule"),("needs you","a decision record, never a wait")]),
  ("After the merge",[("deploy watch","the run of the merge commit"),("verify","staging, with evidence"),("ticket-closer","close the ticket"),("cleanup","worktree and branch, at once")]),
