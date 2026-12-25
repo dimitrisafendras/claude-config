@@ -395,8 +395,10 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     try {
+      // A rule of the setup, not of the memory: it holds also while /memgov is off.
+      if (/haiku/i.test(e.model ?? '')) return { deny: 'memory-governor: no Haiku agents (a standing rule of this setup); use sonnet or opus.' }
       if (!enabled || e.resume !== undefined) return next(e)
-      if (LIGHT_AGENTS.has(e.subagentType) || /haiku/i.test(e.model ?? '')) return next(e)
+      if (LIGHT_AGENTS.has(e.subagentType)) return next(e)
       const r = await current($)
       if (!r || hasRoom(r)) return next(e)
       denies += 1

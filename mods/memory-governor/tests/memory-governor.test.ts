@@ -68,7 +68,7 @@ test('the budget script runs at start and every minute, and the status shows it'
   expect(runs.filter(r => r[0] === 'bash').length).toBe(2)
 })
 
-test('no room: a general agent is refused, Explore and haiku agents run', async ($, on) => {
+test('no room: a general agent is refused, Explore runs, a haiku agent is refused', async ($, on) => {
   const { clock } = engine(on, { ...FULL })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await clock.settle()
@@ -76,7 +76,8 @@ test('no room: a general agent is refused, Explore and haiku agents run', async 
   const refused = await $.agent.spawn(SPAWN)
   expect(refused.deny).toMatch(/memory-governor: free memory is 22%.*\/memgov off/)
   expect((await $.agent.spawn({ ...SPAWN, subagentType: 'Explore' })).deny).toBeUndefined()
-  expect((await $.agent.spawn({ ...SPAWN, model: 'haiku' })).deny).toBeUndefined()
+  expect((await $.agent.spawn({ ...SPAWN, model: 'haiku' })).deny).toMatch(/no Haiku/)
+  expect((await $.agent.spawn({ ...SPAWN, subagentType: 'Explore', model: 'claude-haiku-5-5' })).deny).toMatch(/no Haiku/)
 })
 
 test('no room: heavy Bash jobs are refused, light ones and scoped tests run', async ($, on) => {

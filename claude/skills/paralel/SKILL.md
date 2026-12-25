@@ -2,6 +2,8 @@
 name: paralel
 description: Run work in parallel without collisions. The coordinator plans first — one new session per ticket or unique task by default — sized to free memory. Each session runs sized agents (sonnet, opus + effort; never haiku) on sub-branches, with a reviewer per sub-branch and worktree cleanup. Use for "/paralel", "/parallel", "/start-agents-dev", "do it in parallel", "dispatch this", "agent for this", "keep spawning agents", "fan out", "spawn sessions and subagents", or an epic or several tickets.
 argument-hint: "<task, ticket id(s) or URL, or epic> [sessions=N | single] | status"
+model: opus
+effort: medium
 ---
 
 # Paralel
