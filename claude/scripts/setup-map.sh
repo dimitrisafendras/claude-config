@@ -408,6 +408,17 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 
 /* The index of the parts: one row for each group. The chosen part is solid, the parts that it touches keep their color. */
 .ixg[hidden],.trail[hidden]{display:none}
+.all{font:inherit;font-weight:600;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.1rem .8rem;margin-left:1ch;cursor:pointer}
+.all:hover{border-color:var(--skill)}
+.all:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
+.all[aria-pressed="true"]{border-color:var(--skill);color:var(--skill)}
+.fv.every{display:block;min-height:0;padding-top:.4rem}
+.every h4{font:inherit;font-weight:600;color:var(--k);margin:.8rem 0 .15rem}
+.row{display:grid;grid-template-columns:30ch minmax(0,1fr);gap:0 2ch;padding:.12rem 0;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.row>.pt{justify-self:start;font-weight:600;color:var(--k)}
+.row>div{display:flex;flex-wrap:wrap;gap:.05rem .2ch}
+.row>div .pt{color:var(--k)}
+.row .com{padding:.05rem .8ch}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
 .ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
@@ -447,7 +458,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .wire{fill:none;stroke:var(--k);stroke-width:1.8;opacity:.8}
 .wire.dash{stroke-dasharray:4 4;opacity:.45}
 .tip{fill:var(--k)}
-@media (max-width:760px){.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
+@media (max-width:760px){.row{grid-template-columns:minmax(0,1fr)}.row>div{padding-left:2ch}.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
 
 
 /* The listings: a name, then what it does as a comment. */
@@ -560,7 +571,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <section id="graph-s">
 <div class="head"><h2>How the parts connect</h2><span class="n">@@N_EDGES@@ calls</span></div>
 <p class="sub">Choose a part. On its left are the parts that call it, on its right the parts that it calls. Select a part on either side to go to it. The skills are in layers, from 1 to 9: a skill calls only its own layer or a layer below it.</p>
-<div class="term"><label class="cmd" for="f2"><b>$</b>deps | grep -i<input class="find" id="f2" type="search" placeholder="text" aria-label="Show only the parts whose name has this text"><span class="hint" id="gcount"></span></label>
+<div class="term"><label class="cmd" for="f2"><b>$</b>deps | grep -i<input class="find" id="f2" type="search" placeholder="text" aria-label="Show only the parts whose name has this text"><button type="button" class="all" id="all" aria-pressed="false">show all</button><span class="hint" id="gcount"></span></label>
 <div class="ix" id="ix">
 @@INDEX@@
 </div>
@@ -694,8 +705,27 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     GO.forEach(function(g){var m=ids.filter(function(i){return G.n[i][0]===g});if(m.length)box(c,cls,GL[g],g,m)});
     return c;
   }
+  // Everything: no part is chosen and no search is set. One row for each part, with the parts that it calls.
+  var every=document.getElementById('all');
+  function showAll(){
+    if(!G||!fv)return;
+    [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
+    cur=null;seen=[];wires=[];trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
+    [].forEach.call(ix.querySelectorAll('.pt'),function(b){b.setAttribute('aria-pressed','false');b.classList.remove('near')});
+    GO.forEach(function(g){
+      var m=[].map.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){return b.getAttribute('data-id')});if(!m.length)return;
+      var sec=add('div','g-'+g,null,fv);add('h4','',GL[g],sec);
+      m.forEach(function(i){
+        var row=add('div','row g-'+g,null,sec);partButton(i,row);var to=add('div','',null,row);
+        var out=G.e.filter(function(x){return x[0]===i&&x[2]==='c'}).map(function(x){return x[1]});
+        if(!out.length)add('span','com','calls no part',to);
+        out.forEach(function(j){partButton(j,to)});
+      });
+    });
+  }
   function pick(id,go){
     if(!G||!fv||!G.n[id])return;
+    fv.classList.remove('every');every.setAttribute('aria-pressed','false');
     var out=[],inn=[],hint=[],d=G.n[id];
     G.e.forEach(function(x){if(x[0]===id)(x[2]==='h'?hint:out).push(x[1]);else if(x[1]===id&&x[2]==='c')inn.push(x[0])});
     if(cur&&cur!==id){seen=seen.filter(function(i){return i!==id&&i!==cur});seen.push(cur);seen=seen.slice(-6)}
@@ -744,6 +774,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var many={};G.e.forEach(function(x){many[x[0]]=(many[x[0]]||0)+1;many[x[1]]=(many[x[1]]||0)+1});
     [].forEach.call(ix.querySelectorAll('.pt'),function(b){var i=b.getAttribute('data-id');b.classList.toggle('no',!many[i]);b.title=G.n[i][1]||'';b.addEventListener('click',function(){pick(i,true)})});
     f2.addEventListener('input',sift);
+    every.addEventListener('click',function(ev){ev.preventDefault();showAll()});
+    f2.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&f2.value){f2.value='';sift()}});
     f2.addEventListener('keydown',function(ev){if(ev.key==='Enter'){var b=ix.querySelector('.ixg:not([hidden]) .pt:not([hidden])');if(b){ev.preventDefault();pick(b.getAttribute('data-id'))}}});
     sift();
     // The first part is the skill with the most calls to other parts.
