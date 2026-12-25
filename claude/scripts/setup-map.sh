@@ -417,6 +417,8 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .fv>svg.col{position:static;display:block;width:100%;height:auto;max-width:1040px;margin:0 auto;pointer-events:auto}
 .col .row{display:block;cursor:pointer;outline:none;border:0;padding:0}
 .col .row circle{fill:var(--k);stroke:var(--panel);stroke-width:2}
+.col .row .d{fill:var(--dim);font-size:11px}
+.col .guide{stroke:none}
 .col .row text{font-family:var(--mono);font-size:12px;fill:var(--ink)}
 .col .row .g{fill:var(--k);font-weight:600}
 .col .row rect{fill:transparent}
@@ -427,6 +429,24 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .col.sel .row{opacity:.28}
 .col.sel .row.near,.col.sel .row.me{opacity:1}
 .col.sel .row.me text{font-weight:700;fill:var(--k)}
+.trail .bk{color:var(--ink);font-weight:600;background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.15rem .8rem;margin-right:1ch}
+.trail .bk:hover{border-color:var(--skill);text-decoration:none}
+.flowx{grid-column:1/-1;margin-top:1.2rem;border-top:1px solid var(--line);overflow-x:auto}
+.flowx h4{font:inherit;font-weight:600;color:var(--ink);margin:.8rem 0 .6rem}
+.node{display:flex;align-items:flex-start}
+.node>.pt{flex:none;font-weight:600;color:var(--k);border-color:color-mix(in srgb,var(--k) 55%,var(--line));background:var(--bg);line-height:1.5}
+.kids{list-style:none;margin:0;padding:0;min-width:0}
+.node>.kids{position:relative;margin-left:1.4rem}
+.node>.kids::before{content:"";position:absolute;left:-1.4rem;top:.85rem;width:.7rem;border-top:1px solid var(--dim)}
+.kids>li{position:relative;padding:0 0 .25rem .7rem}
+.kids>li::before{content:"";position:absolute;left:-.7rem;top:.85rem;width:1.4rem;border-top:1px solid var(--dim)}
+.kids>li::after{content:"";position:absolute;left:-.7rem;top:0;bottom:0;border-left:1px solid var(--dim)}
+.kids>li:first-child::after{top:.85rem}
+.kids>li:last-child::after{bottom:auto;height:.85rem}
+.kids>li:only-child::after{display:none}
+.uses{display:flex;flex-wrap:wrap;align-items:center;gap:0 .2ch;max-width:62ch;color:var(--dim);line-height:1.6}
+.uses .pt{color:var(--k)}
+.again{color:var(--dim);margin-left:1ch;white-space:nowrap;line-height:1.7}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
 .ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
@@ -722,44 +742,56 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
     cur=null;seen=[];wires=[];trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
     var ids=[];GO.forEach(function(g){[].forEach.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){ids.push(b.getAttribute('data-id'));b.setAttribute('aria-pressed','false');b.classList.remove('near')})});
-    var usage='Point at a dot. Blue arrows on the right go to the parts that it calls. Yellow arrows on the left come from its callers. Double-click to see one part alone.';
+    var usage='Each row is one part of the setup. Point at a row: blue arrows go to the parts that it calls, yellow arrows come from the parts that call it. Press a row to open its flow.';
     var say=add('p','say',usage,fv),Y={},y=14,last=null;
-    ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=21});
-    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=narrow?210:520,H=y+6;
+    ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=22});
+    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=18,NW=176,R=narrow?230:700,H=y+6;
     var svg=tag('svg',{'class':'col',viewBox:'0 0 '+W+' '+H,role:'group','aria-label':'All parts in one column'},fv),arcs=tag('g',{},svg),rows={},group=null;
-    function arrow(from,to,side,dir){
-      // The arc leaves the caller and ends at the called part. A longer distance gives a wider curve.
-      var s=side==='out'?1:-1,x=X+s*(side==='out'?dir[from]:dir[to]),y1=Y[from],y2=Y[to],x1=X+s*(side==='out'?dir[from]:8),x2=X+s*(side==='out'?8:dir[to]);
-      var bend=X+s*Math.min(narrow?200:420,(side==='out'?Math.max(dir[from],dir[to]||0):Math.max(dir[to],40))+30+Math.abs(y2-y1)*.34);
-      if(side==='out'){x2=X+dir[to]}else{x1=X-dir[from]}
-      tag('path',{'class':'arc '+side,d:'M'+x1+' '+y1+'C'+bend+' '+y1+' '+bend+' '+y2+' '+x2+' '+y2},arcs);
-      tag('path',{'class':'tip '+side,d:'M'+x2+' '+y2+'l'+(s*9)+' -4v8z'},arcs);
+    function clip(t,n){return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.:;(-]+$/,'')+'…'}
+    // Each arc starts and ends at one line right of the rows, and ends with its head at the called part.
+    function arrow(from,to,side){
+      var y1=Y[from],y2=Y[to],bend=R+Math.min(W-R-6,28+Math.abs(y2-y1)*.5)*1.3;bend=Math.min(bend,R+(W-R-6)*1.3);
+      tag('path',{'class':'arc '+side,d:'M'+R+' '+y1+'C'+bend+' '+y1+' '+bend+' '+y2+' '+(R+8)+' '+y2},arcs);
+      tag('path',{'class':'tip '+side,d:'M'+R+' '+y2+'l9 -4v8z'},arcs);
     }
-    // The name of each part is right of its dot. The group name is left of the column, at its first dot.
-    var right={},left={};
-    ids.forEach(function(i){right[i]=16+i.length*7.3;left[i]=10});
     function light(id){
       arcs.textContent='';svg.classList.toggle('sel',!!id);var near={},out=[],inn=[];
       if(id)G.e.forEach(function(x){if(x[2]!=='c')return;if(x[0]===id)out.push(x[1]);else if(x[1]===id)inn.push(x[0])});
-      out.forEach(function(j){near[j]=1;arrow(id,j,'out',right)});inn.forEach(function(j){near[j]=1;arrow(j,id,'in',left)});
+      out.forEach(function(j){near[j]=1;arrow(id,j,'out')});inn.forEach(function(j){near[j]=1;arrow(j,id,'in')});
       ids.forEach(function(i){rows[i].classList.toggle('me',i===id);rows[i].classList.toggle('near',!!near[i])});
-      say.textContent=id?id+' calls '+out.length+(out.length===1?' part, and ':' parts, and ')+inn.length+(inn.length===1?' part calls it.':' parts call it.'):usage;
+      say.textContent=id?id+' calls '+out.length+(out.length===1?' part, and ':' parts, and ')+inn.length+(inn.length===1?' part calls it. ':' parts call it. ')+(G.n[id][1]||''):usage;
     }
     ids.forEach(function(i){
-      var g=G.n[i][0],r=rows[i]=tag('g',{'class':'row g-'+g,tabindex:'0',role:'button','aria-label':i,'data-id':i},svg);
-      tag('rect',{x:X-10,y:Y[i]-10,width:right[i]+14,height:20,rx:5},r);
+      var g=G.n[i][0],r=rows[i]=tag('g',{'class':'row g-'+g,tabindex:'0',role:'button','aria-label':i+'. '+(G.n[i][1]||''),'data-id':i},svg);
+      tag('rect',{x:4,y:Y[i]-11,width:R-8,height:22,rx:5},r);
       tag('circle',{cx:X,cy:Y[i],r:6},r);
-      tag('text',{x:X+12,y:Y[i]+4},r).textContent=i;
-      if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-17},r).textContent=GL[g]}
+      tag('text',{x:X+14,y:Y[i]+4},r).textContent=i;
+      if(!narrow)tag('text',{'class':'d',x:X+14+NW,y:Y[i]+4},r).textContent=clip(G.n[i][1]||'',70);
+      if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-18},r).textContent=GL[g]}
       r.addEventListener('pointerenter',function(){light(i)});r.addEventListener('focus',function(){light(i)});
-      r.addEventListener('click',function(){light(i)});
-      r.addEventListener('dblclick',function(){pick(i,true)});
+      r.addEventListener('click',function(){pick(i,true)});
       r.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(i,true)}});
     });
     svg.addEventListener('pointerleave',function(){light(null)});
   }
+  var back=null;
+  function goBack(){var y=back;back=null;showAll();if(y!==null)scrollTo(0,y)}
+  // The flow of one part: all that runs after it, read from left to right.
+  function flowTree(id){
+    var out={},done={};G.e.forEach(function(x){if(x[2]==='c')(out[x[0]]=out[x[0]]||[]).push(x[1])});
+    var deep=(out[id]||[]).some(function(j){return out[j]&&!reads.test(G.n[j][0])});if(!deep)return;
+    var box=add('div','flowx',null,fv);add('h4','','The full flow of '+id,box);
+    (function node(i,to){
+      var n=add('div','node g-'+G.n[i][0],null,to);partButton(i,n);
+      if(!out[i])return;if(done[i]){add('span','again','↑ calls shown above',n);return}done[i]=1;
+      var ul=add('ul','kids',null,n),sk=out[i].filter(function(j){return !reads.test(G.n[j][0])}),rest=out[i].filter(function(j){return reads.test(G.n[j][0])});
+      sk.forEach(function(j){node(j,add('li','',null,ul))});
+      if(rest.length){var u=add('div','uses',null,add('li','',null,ul));add('span','','uses ',u);rest.forEach(function(j){partButton(j,u)})}
+    })(id,box);
+  }
   function pick(id,go){
     if(!G||!fv||!G.n[id])return;
+    var fromAll=fv.classList.contains('every');if(fromAll)back=scrollY;
     fv.classList.remove('every');every.setAttribute('aria-pressed','false');
     var out=[],inn=[],hint=[],d=G.n[id];
     G.e.forEach(function(x){if(x[0]===id)(x[2]==='h'?hint:out).push(x[1]);else if(x[1]===id&&x[2]==='c')inn.push(x[0])});
@@ -777,10 +809,12 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
       w.t=document.createElementNS(NS,'path');w.t.setAttribute('class','tip g-'+w.g);svg.appendChild(w.t);
     });
     [].forEach.call(ix.querySelectorAll('.pt'),function(b){var i=b.getAttribute('data-id');b.setAttribute('aria-pressed',i===id?'true':'false');b.classList.toggle('near',inn.indexOf(i)>=0||out.indexOf(i)>=0)});
-    trail.textContent='';trail.hidden=!seen.length;
+    trail.textContent='';trail.hidden=!seen.length&&back===null;
+    if(back!==null){var bk=add('button','bk','← back to all parts',trail);bk.type='button';bk.addEventListener('click',goBack)}
     if(seen.length){add('span','','back to',trail);seen.slice().reverse().forEach(function(i){var b=add('button','g-'+G.n[i][0],i,trail);b.type='button';b.addEventListener('click',function(){pick(i,true)})})}
+    flowTree(id);
     draw();
-    if(go){var bb=fv.getBoundingClientRect();if(document.activeElement===document.body){card.tabIndex=-1;card.focus({preventScroll:true})}if(bb.top<0||bb.top>innerHeight*.7)fv.scrollIntoView({block:'center'})}
+    if(go){var bb=fv.getBoundingClientRect();if(document.activeElement===document.body){card.tabIndex=-1;card.focus({preventScroll:true})}if(fromAll)trail.scrollIntoView({block:'start'}),scrollBy(0,-60);else if(bb.top<0||bb.top>innerHeight*.7)fv.scrollIntoView({block:'start'})}
   }
   // The wires: from each group of callers to the left side of the card, and from its right side to each group that it calls.
   // The ends on the card are spread along its side, in the order of the column, so that no two wires cross.
@@ -809,7 +843,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var many={};G.e.forEach(function(x){many[x[0]]=(many[x[0]]||0)+1;many[x[1]]=(many[x[1]]||0)+1});
     [].forEach.call(ix.querySelectorAll('.pt'),function(b){var i=b.getAttribute('data-id');b.classList.toggle('no',!many[i]);b.title=G.n[i][1]||'';b.addEventListener('click',function(){pick(i,true)})});
     f2.addEventListener('input',sift);
-    every.addEventListener('click',function(ev){ev.preventDefault();showAll()});
+    every.addEventListener('click',function(ev){ev.preventDefault();back=null;showAll()});
     f2.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&f2.value){f2.value='';sift()}});
     f2.addEventListener('keydown',function(ev){if(ev.key==='Enter'){var b=ix.querySelector('.ixg:not([hidden]) .pt:not([hidden])');if(b){ev.preventDefault();pick(b.getAttribute('data-id'))}}});
     sift();
