@@ -51,7 +51,7 @@ echo "$T/prof" > "$T/home/.claude/claude-config.profile"
 env -u SETUP_MAP_PROFILE HOME="$T/home" SETUP_MAP_CORE="$ROOT" bash "$ROOT/claude/scripts/setup-map.sh" "$T/rec.html" >/dev/null
 if grep -q 'acme-secret' "$T/rec.html"; then echo "FAIL: the recorded profile is in the page"; fail=1; fi
 grep -q '<section id="picture">' "$T/map.html" || { echo "FAIL: no picture of the whole setup"; fail=1; }
-chk "the picture has each part once" "$(grep -o 'class="chip" data-id="[^"]*"' "$T/map.html" | wc -l | tr -d ' ')" "$(python3 -c 'import json,re,sys;print(len(json.loads(re.search(r"id=\"gdata\">(.*?)</script>",open(sys.argv[1]).read(),re.S).group(1))["n"]))' "$T/map.html")"
+chk "the picture has each part once" "$(grep -o 'class="chip" data-id="[^"]*"' "$T/map.html" | wc -l | tr -d ' ')" "$(python3 -c 'import json,re,sys;print(len(json.loads(re.search(r"id=\"gdata\">(.*?)</script>",open(sys.argv[1],encoding="utf-8").read(),re.S).group(1))["n"]))' "$T/map.html")"
 if grep -q '@@' "$T/map.html"; then echo "FAIL: a template token is left in the page"; fail=1; fi
 if SETUP_MAP_CORE="$T/none" bash "$ROOT/claude/scripts/setup-map.sh" "$T/x.html" >/dev/null 2>&1; then echo "FAIL: should refuse a missing repo"; fail=1; fi
 [ "$fail" = 0 ] && echo "setup-map: all tests passed"
