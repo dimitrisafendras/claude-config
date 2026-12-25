@@ -3,7 +3,7 @@
 # Usage: setup-map.sh [output.html]   prints the path of the file it wrote.
 # The facts come from this repo and the recorded profile, so each run is current. It changes nothing else.
 # The routine `weekly-setup` (part 4) runs this and publishes the page as an artifact.
-# Environment: SETUP_MAP_CORE (the repo), SETUP_MAP_PROFILE (the profile folder; empty means the core alone), SETUP_MAP_OUT (default output).
+# Environment: SETUP_MAP_CORE (the repo), SETUP_MAP_PROFILE (the profile folder; the default is none, so the page holds the core alone), SETUP_MAP_OUT (default output).
 set -euo pipefail
 D="${HOME}/.claude"
 self="${BASH_SOURCE[0]}"; while [ -L "$self" ]; do t="$(readlink "$self")"; case "$t" in /*) self="$t";; *) self="$(dirname "$self")/$t";; esac; done
@@ -15,7 +15,6 @@ if [ -z "$core" ]; then
 fi
 [ -n "$core" ] && [ -d "$core/claude/skills" ] || { echo "setup-map: no repo found (set SETUP_MAP_CORE)" >&2; exit 2; }
 profile="${SETUP_MAP_PROFILE:-}"
-if [ -z "${SETUP_MAP_PROFILE+x}" ] && [ -f "$D/claude-config.profile" ]; then profile="$(head -1 "$D/claude-config.profile" | tr -d '\r')"; fi
 [ -d "$profile" ] || profile=""
 out="${1:-${SETUP_MAP_OUT:-$D/setup-map.html}}"
 mkdir -p "$(dirname "$out")"
@@ -304,11 +303,47 @@ for q in sorted(glob.glob(CORE + '/claude/agents/*.md')):
     put(n, text=f.get('description', ''), rows=[[lab, f[key]] for lab, key in (('Model', 'model'), ('Tools', 'tools')) if f.get(key)], path=rel(q))
 details_json = json.dumps(details, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 
-skills_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % group_of(n), 1) for n, d, c in skills)
+# The skills, in the groups of the graph: one heading for each layer, with its count.
+rows_html = []
+for lay, name, what in LAYERS + [(None, 'no layer', 'in no layer of layers.conf')]:
+    members = [x for x in skills if layer_of.get(x[0]) == lay]
+    if not members: continue
+    g = 'l%d' % (lay or 0)
+    label = name if lay is None else '%s · layer %d' % (name, lay)
+    rows_html.append('<li class="sg g-%s"><b>%s (%d)</b><span class="com">%s</span></li>' % (g, e(label), len(members), e(what)))
+    rows_html += [item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % g, 1) for n, d, c in members]
+skills_html = "\n".join(rows_html)
 # The tools are the skills of layer 5 of layers.conf: one exact job that all layers can use.
 tools = [x for x in skills if layer_of.get(x[0]) == 5]
 N_TOOLS = len(tools)
 tools_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-l5', 1) for n, d, c in tools)
+
+# ---- the picture: every part in a box of its group, top to bottom in the order of a piece of work. Under each box are the
+# groups that it calls, with the number of calls. The boxes are links to the details.
+PIC = [('routine', 'Routines', 'Prompts that a schedule starts. Nobody watches.'),
+       ('l1', 'Intake skills', 'Collect the work and put it in order.'),
+       ('l2', 'Dispatch skills', 'Decide which agents do the work, and where.'),
+       ('l3', 'Environment skills', 'Make the app run, so that it can be seen.'),
+       ('l4', 'Finish skills', 'Merge, deploy, check and ship.'),
+       ('l5', 'Tools', 'One exact job, such as a browser or a simulator.'),
+       ('l9', 'View skills', 'Show the state. They change nothing.'),
+       ('l0', 'Other skills', 'Skills in no layer.'),
+       ('script', 'Scripts and agents', 'Shell files and helpers that do the exact work.'),
+       ('mod', 'Mods', 'Code inside the app. The app starts it at an event, and it can refuse a call.')]
+pic_name = {g: t for g, t, _ in PIC}
+def picture():
+    kids = []
+    for g, title, what in PIC:
+        members = [n for n in g_nodes if group_of(n) == g]
+        if not members: continue
+        to = {}
+        for (a, b), t in edges.items():
+            if t == 'c' and a in kind_of and b in kind_of and group_of(a) == g and group_of(b) != g: to[group_of(b)] = to.get(group_of(b), 0) + 1
+        calls = ''.join('<a class="to g-%s" href="#pic-%s">%s <b>%d</b></a>' % (h, h, e(pic_name[h].lower()), to[h]) for h, _, _ in PIC if h in to)
+        chips = ''.join('<button type="button" class="chip" data-id="%s" title="%s">%s</button>' % (e(n), e(about.get(n, '')), e(n)) for n in members)
+        kids.append('<div class="box g-%s" id="pic-%s"><div class="bh"><b>%s (%d)</b><span>%s</span></div><div class="bc">%s</div>%s</div>'
+                    % (g, g, e(title), len(members), e(what), chips, '<div class="bt"><span>calls →</span>%s</div>' % calls if calls else ''))
+    return ''.join(kids)
 
 # ---- the footer facts come from the settings of the repo, when they are there ----
 foot = []
@@ -337,8 +372,6 @@ page = r"""<!DOCTYPE html>
 :root{--bg:#0a0d22;--panel:#0f1430;--raised:#182049;--ink:#eef1ff;--dim:#8f9ac6;--line:#283069;--dot:#1b2150;
 --skill:#38d8f0;--mod:#b996ff;--routine:#ffc44d;--script:#45e3a4;--l1:#ff8fb1;--l2:#38d8f0;--l3:#7aa8ff;--l4:#ff7a5c;--l5:#d7e85a;--l9:#c3c9e6;--glow:.16;
 --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;--body:"Geist",ui-sans-serif,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;color-scheme:dark}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f2f3fb;--panel:#ffffff;--raised:#e9ebf8;--ink:#131a3d;--dim:#535d88;--line:#d3d7ee;--dot:#dfe2f3;--skill:#087a90;--mod:#6638d2;--routine:#8f5f06;--script:#12764e;--l1:#b92d62;--l2:#087a90;--l3:#2b55c4;--l4:#b8401f;--l5:#5f6d05;--l9:#5a6288;--glow:.10;color-scheme:light}}
-:root[data-theme="light"]{--bg:#f2f3fb;--panel:#ffffff;--raised:#e9ebf8;--ink:#131a3d;--dim:#535d88;--line:#d3d7ee;--dot:#dfe2f3;--skill:#087a90;--mod:#6638d2;--routine:#8f5f06;--script:#12764e;--l1:#b92d62;--l2:#087a90;--l3:#2b55c4;--l4:#b8401f;--l5:#5f6d05;--l9:#5a6288;--glow:.10;color-scheme:light}
 *{box-sizing:border-box}
 body{background-color:var(--bg);background-image:radial-gradient(38rem 16rem at 22% 9rem,color-mix(in srgb,var(--mod) calc(var(--glow)*100%),transparent),transparent 70%),radial-gradient(34rem 15rem at 76% 6rem,color-mix(in srgb,var(--skill) calc(var(--glow)*100%),transparent),transparent 70%),radial-gradient(var(--dot) 1px,transparent 1.2px);background-repeat:no-repeat,no-repeat,repeat;background-size:100% 30rem,100% 30rem,22px 22px;color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;padding-block:0 4rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
@@ -530,6 +563,20 @@ ul.rows{list-style:none;margin:0;padding:.4rem 0}
 .ds{color:var(--dim)}
 .ds::before{content:"# ";opacity:.6}
 .none{color:var(--dim);margin:0;padding:.4rem .9rem}
+.box{border:1px solid color-mix(in srgb,var(--k) 55%,var(--line));border-radius:10px;background:var(--panel);margin:.6rem 0;scroll-margin-top:60px}
+.box:target{border-color:var(--k);border-width:2px}
+.bh{display:flex;flex-wrap:wrap;gap:0 2ch;padding:.55rem .9rem .35rem}
+.bh b{color:var(--k);font-size:1.05rem}.bh span{color:var(--dim)}
+.bc{display:flex;flex-wrap:wrap;gap:.3rem;padding:0 .9rem .6rem}
+.chip{font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.1rem .8ch;cursor:pointer}
+.chip:hover{border-color:var(--k)}
+.chip:focus-visible,.to:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
+.bt{display:flex;flex-wrap:wrap;gap:.2rem 2ch;padding:.4rem .9rem .5rem;border-top:1px solid var(--line);color:var(--dim)}
+.to{color:var(--k);text-decoration:none}.to:hover{text-decoration:underline}
+.sub2{margin-top:1.4rem}.sub2 h3{margin:0;font:inherit;font-weight:700;font-size:1.15rem}
+.sg{display:flex;flex-wrap:wrap;gap:0 2ch;padding:.8rem .9rem .2rem;color:var(--k)}
+.sg:first-child{padding-top:.3rem}
+.sg[hidden]{display:none}
 @media (max-width:620px){.item{grid-template-columns:minmax(0,1fr);padding-block:.35rem}}
 /* A listing comes in line by line when it scrolls into view. With no script, each line is there from the start. */
 .grid.in .item,.grid.in .log{animation:rise .4s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--i)*28ms)}
@@ -562,7 +609,13 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
+<nav aria-label="Sections"><a href="#picture">picture</a><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
+
+<section id="picture">
+<div class="head"><h2>The whole setup</h2><span class="n">@@N_EDGES@@ calls</span></div>
+<p class="sub">Work starts from a ticket on a board and ends on it. A schedule or you start it. Read from top to bottom. Each box lists its parts, and under it the boxes that it calls, with the number of calls. Select a name to see what it is.</p>
+@@PICTURE@@
+</section>
 
 <section id="fit">
 <div class="head"><h2>How it fits</h2></div>
@@ -673,6 +726,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var q=f.value.trim().toLowerCase(),n=0;
     document.querySelectorAll('ul.grid .item').forEach(function(el){var off=q!==''&&(el.getAttribute('data-k')||'').indexOf(q)<0;el.hidden=off;if(!off)n++});
     if(none)none.hidden=n>0;
+    // A group heading with no line under it goes too.
+    document.querySelectorAll('.sg').forEach(function(h){var x=h.nextElementSibling,any=false;while(x&&!x.classList.contains('sg')){if(!x.hidden)any=true;x=x.nextElementSibling}h.hidden=!any});
   });
   // The log on the real clock: each line is past, next (with the time left), later, or not today.
   var runs=[].slice.call(document.querySelectorAll('.log')),nr=document.getElementById('nextrun'),clock=document.getElementById('clock');
@@ -732,7 +787,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     el.addEventListener('click',function(){openD(id)});
     el.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openD(id)}});
   })}
-  bindRows('.item[data-id]','data-id');bindRows('.log[data-n]','data-n');
+  bindRows('.item[data-id]','data-id');bindRows('.chip[data-id]','data-id');bindRows('.log[data-n]','data-n');
   var cur=null,seen=[],wires=[],f2=document.getElementById('f2'),trail=document.getElementById('trail'),gcount=document.getElementById('gcount'),NS='http://www.w3.org/2000/svg';
   // A group label says the layer in words, so that its number is not read as a count. The index adds the count.
   var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){var g=r.getAttribute('data-g'),b=r.querySelector('b');GL[g]=b.textContent.replace(/^(\d+) (.+)$/,'$2 · layer $1');b.textContent=GL[g]+' ('+r.querySelectorAll('.pt').length+')'});
@@ -890,7 +945,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
              ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
-             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
+             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('PICTURE', picture()), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
 PY_END

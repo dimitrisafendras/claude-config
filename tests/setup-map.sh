@@ -42,6 +42,16 @@ chk "the index has no empty group" "$(graph empty)" "0"
 grep -q 'id="f2"' "$T/map.html" && grep -q 'id="fv"' "$T/map.html" || { echo "FAIL: the call graph has no search or no view"; fail=1; }
 grep -q '<section id="tools">' "$T/map.html" && grep -q 'href="#tools"' "$T/map.html" || { echo "FAIL: no Tools section or header link"; fail=1; }
 chk "tool count" "$(grep -o '<div class="stat"><b>[0-9]*</b><span>tools' "$T/map.html" | grep -o '[0-9]*' | head -1)" "$(awk '$1!="#" && $2==5' "$ROOT/claude/layers.conf" | wc -l | tr -d ' ')"
+chk "skill groups add up to the skills" "$(grep -o '<li class="sg [^"]*"><b>[^<]*([0-9]*)' "$T/map.html" | sed 's/.*(//; s/)//' | awk '{t+=$1} END{print t}')" "$nsk"
+if grep -q 'prefers-color-scheme' "$T/map.html"; then echo "FAIL: the page is not dark only"; fail=1; fi
+# a recorded profile does not put its names in the page
+mkdir -p "$T/home/.claude" "$T/prof/skills/acme-secret"
+printf -- '---\nname: acme-secret\ndescription: A private skill.\n---\n' > "$T/prof/skills/acme-secret/SKILL.md"
+echo "$T/prof" > "$T/home/.claude/claude-config.profile"
+env -u SETUP_MAP_PROFILE HOME="$T/home" SETUP_MAP_CORE="$ROOT" bash "$ROOT/claude/scripts/setup-map.sh" "$T/rec.html" >/dev/null
+if grep -q 'acme-secret' "$T/rec.html"; then echo "FAIL: the recorded profile is in the page"; fail=1; fi
+grep -q '<section id="picture">' "$T/map.html" || { echo "FAIL: no picture of the whole setup"; fail=1; }
+chk "the picture has each part once" "$(grep -o 'class="chip" data-id="[^"]*"' "$T/map.html" | wc -l | tr -d ' ')" "$(python3 -c 'import json,re,sys;print(len(json.loads(re.search(r"id=\"gdata\">(.*?)</script>",open(sys.argv[1],encoding="utf-8").read(),re.S).group(1))["n"]))' "$T/map.html")"
 if grep -q '@@' "$T/map.html"; then echo "FAIL: a template token is left in the page"; fail=1; fi
 if SETUP_MAP_CORE="$T/none" bash "$ROOT/claude/scripts/setup-map.sh" "$T/x.html" >/dev/null 2>&1; then echo "FAIL: should refuse a missing repo"; fail=1; fi
 [ "$fail" = 0 ] && echo "setup-map: all tests passed"
