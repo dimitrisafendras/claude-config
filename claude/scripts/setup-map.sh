@@ -419,8 +419,10 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .all-col h4{font:inherit;font-weight:600;color:var(--k);margin:.7rem 0 .1rem}
 .all-col h4:first-child{margin-top:0}
 .all-g .pt{position:relative;z-index:1;display:block;width:100%;text-align:left;font-size:.86em;color:var(--ink);background:var(--panel);border-color:color-mix(in srgb,var(--k) 55%,var(--line));overflow:hidden;text-overflow:ellipsis}
-.all-g .wire{stroke-width:1;opacity:.22}
-.all-g.sel .wire{opacity:.04}
+.all-g .wire{stroke-width:1.6;opacity:.75}
+.all-g .wire.more{opacity:0}
+.all-note{margin:0;padding:.6rem .9rem 0;color:var(--dim)}
+.all-g.sel .wire{opacity:0}
 .all-g.sel .wire.hot{opacity:1;stroke-width:1.8}
 .all-g.sel .pt{opacity:.3}
 .all-g.sel .pt.near,.all-g.sel .pt.me{opacity:1}
@@ -720,6 +722,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
     cur=null;seen=[];wires=[];allWires=[];allBtn={};trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
     [].forEach.call(ix.querySelectorAll('.pt'),function(b){b.setAttribute('aria-pressed','false');b.classList.remove('near')});
+    add('p','all-note','The wires are the calls from one skill to another. Point at a part to see all its calls.',fv);
     var all=add('div','all-g',null,fv),svg=document.createElementNS(NS,'svg');svg.setAttribute('aria-hidden','true');all.appendChild(svg);
     function light(id){
       all.classList.toggle('sel',!!id);var near={};
@@ -737,7 +740,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
       });
     });
     G.e.forEach(function(x){if(x[2]!=='c'||!allBtn[x[0]]||!allBtn[x[1]])return;
-      var p=document.createElementNS(NS,'path');p.setAttribute('class','wire g-'+G.n[x[0]][0]);svg.appendChild(p);allWires.push({a:x[0],b:x[1],p:p})});
+      var p=document.createElementNS(NS,'path');var skill=/^l[0-9]$/;p.setAttribute('class','wire g-'+G.n[x[0]][0]+(skill.test(G.n[x[0]][0])&&skill.test(G.n[x[1]][0])?'':' more'));svg.appendChild(p);allWires.push({a:x[0],b:x[1],p:p})});
     drawAll();
   }
   function drawAll(){
