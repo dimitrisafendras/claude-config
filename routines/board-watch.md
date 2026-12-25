@@ -19,6 +19,7 @@ Steps:
 2. Read each source file in `~/.claude/start-work.d/` and fetch its open tickets. No source file: write that in the report and end.
 3. Bring states in line: a merged PR of the user whose ticket is not done moves to done, with the closing record (`paralel`, `references/keep-the-board-current.md`).
 4. A ticket with no acceptance criteria, or with two readings: add one decision record with `bash ~/.claude/decisions.sh add --id ticket-<id> --ticket <id> --question "<what is missing>" --option "write the text" --option "leave it" --default "leave it"`. Do not change the ticket.
-5. Run `bash ~/.claude/mem-budget.sh`. Start the ready tickets with the dispatcher of their project, one session for each, up to the memory room.
-6. Write the report to `~/.claude/routines/reports/board-watch-<YYYY-MM-DD-HHMM>.md`: the states that changed, the tickets that started, and the tickets that wait and why.
-7. Run `bash ~/.claude/autonomy.sh stamp board-watch`.
+5. Drafts from cloud threads: for each open draft of the user with `Local test: pending` and green CI, start one session that follows `paralel`, `references/cloud-project-flow.md`, steps 4 and 5.
+6. Run `bash ~/.claude/mem-budget.sh`. Start the ready tickets with the dispatcher of their project, one session for each, up to the memory room.
+7. Write the report to `~/.claude/routines/reports/board-watch-<YYYY-MM-DD-HHMM>.md`: the states that changed, the tickets that started, and the tickets that wait and why.
+8. Run `bash ~/.claude/autonomy.sh stamp board-watch`.

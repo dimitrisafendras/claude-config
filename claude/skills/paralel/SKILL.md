@@ -91,6 +91,7 @@ With the argument `status`, dispatch nothing and plan nothing. If this session h
 - `references/keep-the-board-current.md`: ticket statuses and comments (canonical). Read when a ticket is involved.
 - `references/guardrails-detail.md`: guardrails that never relax. Read before the first prompt and any outward action.
 - `references/lanes.md`: gather, cut lanes, start sessions, relay shared contracts, close. Read for several lanes.
+- `references/cloud-project-flow.md`: work in Claude Project threads, tested on this computer. Draft PRs.
 - `references/memory-budget.md`: costs, script, limits. Read before you start sessions.
 - `references/why-this-exists.md`: why sizing, branches and lanes. Read when asked why.
 
