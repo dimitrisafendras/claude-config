@@ -424,7 +424,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .col .row rect{fill:transparent}
 .col .row:focus-visible rect{stroke:var(--skill);stroke-width:1.5}
 .col .arc{fill:none;stroke-width:1.8}
-.col .arc{stroke:var(--k)}
+.col .arc{stroke:var(--k);stroke-width:2;stroke-linecap:round}
 .col .arc.in{stroke-dasharray:5 3}
 .col .tip{fill:var(--k);stroke:none}
 .col.sel .row{opacity:.28}
@@ -746,21 +746,24 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var usage='Each row is one part of the setup. Point at a row: solid lines go to the parts that it calls, dashed lines come from the parts that call it. A line has the color of the section of the caller. Press a row to open its flow.';
     var say=add('p','say',usage,fv),Y={},y=14,last=null;
     ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=22});
-    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=84,NW=190,H=y+6;
+    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=100,NW=190,H=y+6;
     var svg=tag('svg',{'class':'col',viewBox:'0 0 '+W+' '+H,role:'group','aria-label':'All parts in one column'},fv),arcs=tag('g',{},svg),rows={},group=null;
     function clip(t,n){return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.:;(-]+$/,'')+'…'}
     // Straight lines left of the dots: each direction has one vertical line, with a short branch to each dot.
     function lines(id,list,side){
-      var t=side==='out'?X-34:X-58,e=X-10;
+      var t=side==='out'?X-46:X-76,e=X-10;
       // The chosen part has two rows of line ends, so that the two directions do not cover each other.
-      var me=Y[id]+(side==='out'?-4:4);
-      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x+2)+' '+y+'l-8 -4v8z'},arcs)}
+      var me=Y[id]+(side==='out'?-5:5);
+      // An arrow points out of the dot of the caller, and in to the dot of the called part.
+      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x+3)+' '+y+'l-9 -4.5v9z'},arcs)}
+      function tail(y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(e-17)+' '+y+'l9 -4.5v9z'},arcs)}
       // One line for each part, in the color of the section of the caller. The longest comes first, so that each
       // nearer line stays visible on top of the shared vertical part.
       list.slice().sort(function(a,b){return Math.abs(Y[b]-Y[id])-Math.abs(Y[a]-Y[id])}).forEach(function(j){
         var g=G.n[side==='out'?id:j][0];
-        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+e+' '+me+'H'+t+'V'+Y[j]+'H'+e},arcs);
-        if(side==='out')head(e,Y[j],g);else head(e,me,g);
+        var d=Y[j]<me?-1:1,c=Math.min(7,Math.abs(Y[j]-me)/2);
+        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+e+' '+me+'H'+(t+c)+'Q'+t+' '+me+' '+t+' '+(me+d*c)+'V'+(Y[j]-d*c)+'Q'+t+' '+Y[j]+' '+(t+c)+' '+Y[j]+'H'+e},arcs);
+        if(side==='out'){head(e,Y[j],g);tail(me,g)}else{head(e,me,g);tail(Y[j],g)}
       });
     }
     function light(id){
