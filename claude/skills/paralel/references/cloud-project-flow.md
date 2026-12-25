@@ -1,6 +1,10 @@
 # Cloud writes, this computer proves
 
-For work that runs in a Claude Project (cloud threads) and needs a test that the cloud cannot do: a simulator, the user's Chrome, the local app. The draft pull request is the handoff. A green draft never merges, so nothing lands before the proof.
+For work that runs in a Claude Project (cloud threads). Some work needs a test that the cloud cannot do: a simulator, the user's Chrome, the local app. For that work the draft pull request is the handoff: a draft never merges, so nothing lands before the proof. All other work merges on green CI, with no step on this computer.
+
+## Does it need a test here?
+
+The test plan of the ticket decides. It says `Local test: needed` or `Local test: not needed`. A ticket with no such line: not needed only when each acceptance criterion is proven by CI or by a command that ran in the cloud. A screen, a device, a sign-in or a local service: needed. Two readings: needed.
 
 ## 1. Ticket
 
@@ -15,8 +19,9 @@ The user runs `/send-to-project` in a session in the repository. Cloud threads g
 - Before any work, claim the ticket on the board. Read it again. Stop when its status is not ready, or a "Claude: claim" comment has no later "Claude: release" of the same name.
 - Set the status to in progress and comment "Claude: claim <this thread> <UTC date and time>". Read the comments again. If an older open claim is there, comment "Claude: release <this thread>" and leave the ticket.
 - Comment "Claude: release <this thread>" when the draft is open, when you ask a question and when you stop.
-- Open the pull request as a DRAFT. Never mark it ready. Never merge.
-- Put this line in the body, alone: Local test: pending
+- Decide if the ticket needs a test on a developer computer (the line in its test plan, else: needed when a criterion needs a screen, a device, a sign-in or a local service).
+- Needed: open the pull request as a DRAFT with this line alone in the body: Local test: pending. Never mark it ready. Never merge.
+- Not needed: open it ready, with the line: Local test: not needed. When all checks are green, squash merge it, never with admin rights, then write the closing record on the ticket. Leave it open when a rule of the repository needs a person or the merge is a production release.
 - Put the ticket id in the title, as the repository asks.
 - In the body, copy the acceptance criteria and the test plan of the ticket.
 - A question that permits two results: write it in the pull request and stop.
@@ -24,7 +29,7 @@ The user runs `/send-to-project` in a session in the repository. Cloud threads g
 
 ## 3. Pickup
 
-`board-watch`, or the user, finds the drafts: `gh pr list --author @me --draft --search '"Local test: pending" in:body'`. Take one only when its CI is green.
+Only the drafts. A pull request with `Local test: not needed` follows the normal merge rule, so a thread that could not merge it is covered. `board-watch`, or the user, finds the drafts: `gh pr list --author @me --draft --search '"Local test: pending" in:body'`. Take one only when its CI is green.
 
 ## 4. Test here
 
