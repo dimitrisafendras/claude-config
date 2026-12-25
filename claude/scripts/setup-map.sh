@@ -746,23 +746,21 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var usage='Each row is one part of the setup. Point at a row: solid lines go to the parts that it calls, dashed lines come from the parts that call it. A line has the color of the section of the caller. Press a row to open its flow.';
     var say=add('p','say',usage,fv),Y={},y=14,last=null;
     ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=22});
-    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=40,NW=240,H=y+6;
+    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=84,NW=190,H=y+6;
     var svg=tag('svg',{'class':'col',viewBox:'0 0 '+W+' '+H,role:'group','aria-label':'All parts in one column'},fv),arcs=tag('g',{},svg),rows={},group=null;
     function clip(t,n){return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.:;(-]+$/,'')+'…'}
-    // Straight lines between the names and the descriptions: each direction has one vertical line, with a branch
-    // that goes back to the end of each name.
-    function end(i){return X+14+i.length*7.3+8}
+    // Straight lines left of the dots: each direction has one vertical line, with a short branch to each dot.
     function lines(id,list,side){
-      var t=X+NW-(side==='out'?48:24);
+      var t=side==='out'?X-34:X-58,e=X-10;
       // The chosen part has two rows of line ends, so that the two directions do not cover each other.
       var me=Y[id]+(side==='out'?-4:4);
-      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x-2)+' '+y+'l8 -4v8z'},arcs)}
+      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x+2)+' '+y+'l-8 -4v8z'},arcs)}
       // One line for each part, in the color of the section of the caller. The longest comes first, so that each
       // nearer line stays visible on top of the shared vertical part.
       list.slice().sort(function(a,b){return Math.abs(Y[b]-Y[id])-Math.abs(Y[a]-Y[id])}).forEach(function(j){
         var g=G.n[side==='out'?id:j][0];
-        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+end(id)+' '+me+'H'+t+'V'+Y[j]+'H'+end(j)},arcs);
-        if(side==='out')head(end(j),Y[j],g);else head(end(id),me,g);
+        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+e+' '+me+'H'+t+'V'+Y[j]+'H'+e},arcs);
+        if(side==='out')head(e,Y[j],g);else head(e,me,g);
       });
     }
     function light(id){
@@ -777,7 +775,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
       tag('rect',{x:X-10,y:Y[i]-11,width:W-X+6,height:22,rx:5},r);
       tag('circle',{cx:X,cy:Y[i],r:6},r);
       tag('text',{x:X+14,y:Y[i]+4},r).textContent=i;
-      if(!narrow)tag('text',{'class':'d',x:X+14+NW,y:Y[i]+4},r).textContent=clip(G.n[i][1]||'',100);
+      if(!narrow)tag('text',{'class':'d',x:X+14+NW,y:Y[i]+4},r).textContent=clip(G.n[i][1]||'',108);
       if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-18},r).textContent=GL[g]}
       r.addEventListener('pointerenter',function(){light(i)});r.addEventListener('focus',function(){light(i)});
       r.addEventListener('click',function(){pick(i,true)});
