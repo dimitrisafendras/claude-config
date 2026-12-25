@@ -36,6 +36,17 @@ One ticket has one writer at a time: the agent that holds its claim.
 
 A source file that lets only the coordinator write wins. Read the ticket again after a write: a tool can report success and change nothing. Never write on the ticket of another person.
 
+## Claim on the board
+
+Sessions on other computers and accounts see only the board. A claim on one computer (`claims.sh`, `ops-board`) does not stop them. So each start is marked on the ticket, before the first edit:
+
+1. Read the ticket and its comments again. It is free when its status is ready and no open claim is on it. A claim is open until a later `release` comment of the same name.
+2. Set the status to **in progress** and comment `Claude: claim <name> <UTC date and time>`. The name is unique: the computer or thread, and the session.
+3. Read the comments again. An older open claim wins: comment `Claude: release <name>` and leave the ticket, its status too.
+4. Release when the work ends or stops, for example at the open draft, a question or a `stop:`.
+
+A ticket that waits for an answer is free again when an `answer:` comment is newer than the question. Never take over an open claim of another session. An open claim with no new comment or commit for 24 hours is a case of "Stop and ask". The same claim covers a test of a draft on another computer.
+
 ## States
 
 **Status, in order.** Statuses differ between boards: read the exact names once (the source file says how) and pass them in the agent's prompt.

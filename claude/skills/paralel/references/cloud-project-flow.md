@@ -11,7 +11,10 @@ The ticket is ready (`ticket` skill) and its test plan says where it runs. No te
 The user runs `/send-to-project` in a session in the repository. Cloud threads get no `~/.claude`: no skills, mods or scripts of this setup. Put the rules in the project instructions:
 
 ```text
-- Work only on the ticket that the message names. Follow CLAUDE.md of the repository.
+- Work only on tickets that the message or the selection rule of this project names. Follow CLAUDE.md of the repository.
+- Before any work, claim the ticket on the board. Read it again. Stop when its status is not ready, or a "Claude: claim" comment has no later "Claude: release" of the same name.
+- Set the status to in progress and comment "Claude: claim <this thread> <UTC date and time>". Read the comments again. If an older open claim is there, comment "Claude: release <this thread>" and leave the ticket.
+- Comment "Claude: release <this thread>" when the draft is open, when you ask a question and when you stop.
 - Open the pull request as a DRAFT. Never mark it ready. Never merge.
 - Put this line in the body, alone: Local test: pending
 - Put the ticket id in the title, as the repository asks.
