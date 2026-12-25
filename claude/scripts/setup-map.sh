@@ -610,7 +610,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#picture">picture</a><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
+<nav aria-label="Sections"><a href="#picture">picture</a><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#where">where</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
 
 <section id="picture">
 <div class="head"><h2>The whole setup</h2><span class="n">@@N_EDGES@@ calls</span></div>
@@ -636,6 +636,22 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <tr><td class="kind">Profile</td><td>A private layer on top of the public core. It holds company and product rules.</td><td>The installer. It links the files into <code>~/.claude</code>.</td><td>Sets the rules that all other parts follow.</td><td>Product skills and rules</td></tr>
 </tbody></table></div></div>
 <p class="rule">Use a <b>skill</b> for a procedure, a <b>mod</b> for a rule that must always hold, and a <b>routine</b> for work that must happen without you.</p>
+</section>
+
+<section id="where">
+<div class="head"><h2>Local and cloud</h2></div>
+<p class="sub">The board joins the two sides. A ticket is taken on the board before the first edit, so two sides cannot work on the same ticket.</p>
+<div class="term"><div class="cmd"><b>$</b>cat WHERE.md</div><div class="tablewrap"><table><thead><tr><th></th><th>this computer</th><th>cloud</th></tr></thead><tbody>
+<tr><td class="kind">What runs</td><td>Sessions, agents, skills, mods, scripts and routines.</td><td>Threads of a Claude Code Project, and its schedule.</td></tr>
+<tr><td class="kind">Gets from this setup</td><td>All of <code>~/.claude</code>.</td><td>Nothing. A thread gets the project instructions and the <code>CLAUDE.md</code>, skills, agents and commands of the repo. Not its hooks or MCP servers.</td></tr>
+<tr><td class="kind">Writes code</td><td>Yes.</td><td>Yes, as a draft pull request with the line <code>Local test: pending</code>.</td></tr>
+<tr><td class="kind">Tests</td><td>CI, the local app, Chrome and the simulators.</td><td>CI only. This computer proves the rest.</td></tr>
+<tr><td class="kind">Merges</td><td>Yes, with <code>merge-when-green</code>.</td><td>Never.</td></tr>
+<tr><td class="kind">Takes a ticket</td><td>A claim on the board, and <code>claims.sh</code> on the computer.</td><td>A claim on the board.</td></tr>
+<tr><td class="kind">Needs this computer</td><td>Yes, it must be on.</td><td>No.</td></tr>
+<tr><td class="kind">More accounts</td><td>Each computer installs the setup repo.</td><td>Each account makes its own project. A project cannot be shared.</td></tr>
+</tbody></table></div></div>
+<p class="rule">The <b>cloud</b> writes. <b>This computer</b> proves and merges.</p>
 </section>
 
 <section id="flows">
