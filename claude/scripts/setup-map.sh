@@ -412,24 +412,25 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .all:hover{border-color:var(--skill)}
 .all:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
 .all[aria-pressed="true"]{border-color:var(--skill);color:var(--skill)}
-.fv.every{display:block;min-height:0;padding:0 .9rem 1.2rem;overflow-x:auto}
-.say{margin:0;padding:.6rem 0;color:var(--ink);border-bottom:1px solid var(--line)}
-.every h4{font:inherit;font-weight:600;color:var(--ink);margin:1.2rem 0 .4rem}
-.tree{padding:.5rem 0;border-bottom:1px solid var(--line)}
-.node{display:flex;align-items:flex-start}
-.node>.pt{flex:none;font-weight:600;color:var(--k);border-color:color-mix(in srgb,var(--k) 55%,var(--line));background:var(--bg);line-height:1.5}
-.kids{list-style:none;margin:0;padding:0;min-width:0}
-.node>.kids{position:relative;margin-left:1.4rem}
-.node>.kids::before{content:"";position:absolute;left:-1.4rem;top:.85rem;width:.7rem;border-top:1px solid var(--dim)}
-.kids>li{position:relative;padding:0 0 .25rem .7rem}
-.kids>li::before{content:"";position:absolute;left:-.7rem;top:.85rem;width:1.4rem;border-top:1px solid var(--dim)}
-.kids>li::after{content:"";position:absolute;left:-.7rem;top:0;bottom:0;border-left:1px solid var(--dim)}
-.kids>li:first-child::after{top:.85rem}
-.kids>li:last-child::after{bottom:auto;height:.85rem}
-.kids>li:only-child::after{display:none}
-.uses{display:flex;flex-wrap:wrap;align-items:center;gap:0 .2ch;max-width:62ch;color:var(--dim);line-height:1.6}
-.uses .pt{color:var(--k)}
-.again{color:var(--dim);margin-left:1ch;white-space:nowrap;line-height:1.7}
+.fv.every{display:block;min-height:0;padding:0}
+.say{margin:0;padding:.6rem .9rem;color:var(--ink);border-bottom:1px solid var(--line)}
+.net{position:relative}
+.net svg{display:block;width:100%;height:820px;max-height:none;cursor:grab;touch-action:none;user-select:none}
+.net svg:active{cursor:grabbing}
+.net .nd{cursor:pointer;outline:none}
+.net .nd rect{fill:var(--panel);stroke:var(--k);stroke-width:1.2}
+.net .nd text{font-family:var(--mono);font-size:11px;fill:var(--ink);pointer-events:none}
+.net .nd:focus-visible rect{stroke-width:3}
+.net .ed{stroke:var(--dim);stroke-width:1;opacity:.28;fill:none}
+.net .hd{fill:var(--dim);opacity:.55}
+.net .sel .ed,.net .sel .hd{opacity:.04}
+.net .sel .nd{opacity:.2}
+.net .sel .nd.near,.net .sel .nd.me{opacity:1}
+.net .sel .nd.me rect{fill:color-mix(in srgb,var(--k) 35%,var(--panel));stroke-width:2.5}
+.net .sel .ed.out{stroke:var(--skill);opacity:1;stroke-width:2}.net .sel .hd.out{fill:var(--skill);opacity:1}
+.net .sel .ed.in{stroke:var(--routine);opacity:1;stroke-width:2}.net .sel .hd.in{fill:var(--routine);opacity:1}
+.zoom{position:absolute;right:.6rem;top:.6rem;display:flex;gap:.3rem}
+.zoom button{font:inherit;font-weight:600;min-width:2.2rem;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.2rem .6rem;cursor:pointer}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
 .ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
@@ -716,34 +717,95 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     GO.forEach(function(g){var m=ids.filter(function(i){return G.n[i][0]===g});if(m.length)box(c,cls,GL[g],g,m)});
     return c;
   }
-  // Everything: no part is chosen and no search is set. One tree for each part that starts a flow, read from left to
-  // right. A call to a skill or a routine is a branch. The mods and the scripts of a part are one line. A part that
-  // calls others is drawn in full one time only.
+  // Everything: no part is chosen and no search is set. A network map: linked parts stay near each other. The layout
+  // comes from a small force model with a fixed start, so it is the same at each load. The reader can move it.
   var every=document.getElementById('all');
+  function tag(name,attrs,to){var el=document.createElementNS(NS,name);for(var k in attrs)el.setAttribute(k,attrs[k]);if(to)to.appendChild(el);return el}
+  function layoutNet(ids,links,W,H){
+    var N={},linked={};links.forEach(function(l){linked[l[0]]=1;linked[l[1]]=1});
+    var on=ids.filter(function(i){return linked[i]});
+    on.forEach(function(i,n){var r=40+22*Math.sqrt(n),a=n*2.39996;N[i]={x:r*Math.cos(a)*1.4,y:r*Math.sin(a),w:i.length*6.7+18,h:22,dx:0,dy:0}});
+    for(var step=0;step<500;step++){
+      var t=18*(1-step/500)+1;
+      on.forEach(function(i){N[i].dx=-N[i].x*.035;N[i].dy=-N[i].y*.055});
+      for(var a=0;a<on.length;a++)for(var b=a+1;b<on.length;b++){
+        var p=N[on[a]],q=N[on[b]],x=(p.x-q.x)||1,y=(p.y-q.y)||1,d2=x*x+y*y,f=1300/d2;
+        p.dx+=x*f;p.dy+=y*f;q.dx-=x*f;q.dy-=y*f;
+        var ox=(p.w+q.w)/2+10-Math.abs(x),oy=26-Math.abs(y);
+        if(ox>0&&oy>0){var mx=ox*(x>0?.25:-.25),my=oy*(y>0?.45:-.45);p.dx+=mx;p.dy+=my;q.dx-=mx;q.dy-=my}
+      }
+      links.forEach(function(l){var p=N[l[0]],q=N[l[1]],x=q.x-p.x,y=q.y-p.y,d=Math.sqrt(x*x+y*y)||1,f=(d-110)/d*.014;p.dx+=x*f;p.dy+=y*f;q.dx-=x*f;q.dy-=y*f});
+      on.forEach(function(i){var p=N[i],d=Math.sqrt(p.dx*p.dx+p.dy*p.dy)||1,m=Math.min(d,t);p.x+=p.dx/d*m;p.y+=p.dy/d*m});
+    }
+    // Fit the shape to the box at full text size, then push apart the names that overlap. A place in the order, not a
+    // distance, sets each position, so that the busy middle gets more room.
+    var rest=ids.filter(function(i){return !linked[i]}),x=4,row=0,rows=[];
+    rest.forEach(function(i){var w=i.length*6.7+18;if(x+w>W-4){x=4;row++}rows.push([i,x+w/2,row,w]);x+=w+10});
+    var low=H-(rest.length?(row+1)*30+24:0);
+    function spread(key,a,b){var o=on.slice().sort(function(i,j){return N[i][key]-N[j][key]}),lo=N[o[0]][key],hi=N[o[o.length-1]][key];
+      o.forEach(function(i,n){var u=(N[i][key]-lo)/(hi-lo||1),v=n/(o.length-1||1);N[i][key]=a+(b-a)*(u+v)/2})}
+    spread('x',60,W-60);spread('y',18,low-18);
+    for(var k=0;k<300;k++)for(var a=0;a<on.length;a++)for(var b=a+1;b<on.length;b++){
+      var p=N[on[a]],q=N[on[b]],dx=p.x-q.x||.1,dy=p.y-q.y||.1,ox=(p.w+q.w)/2+12-Math.abs(dx),oy=38-Math.abs(dy);
+      if(ox<=0||oy<=0)continue;
+      var mx=0,my=0;if(ox<oy*3)mx=ox*(dx>0?.25:-.25);else my=oy*(dy>0?.25:-.25);
+      p.x=Math.max(p.w/2+4,Math.min(W-p.w/2-4,p.x+mx));q.x=Math.max(q.w/2+4,Math.min(W-q.w/2-4,q.x-mx));
+      p.y=Math.max(15,Math.min(low-15,p.y+my));q.y=Math.max(15,Math.min(low-15,q.y-my));
+    }
+    rows.forEach(function(z){N[z[0]]={x:z[1],y:H-18-(row-z[2])*30,w:z[3],h:22}});
+    return N;
+  }
   function showAll(){
     if(!G||!fv)return;
     [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
     cur=null;seen=[];wires=[];trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
     var ids=[];GO.forEach(function(g){[].forEach.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){ids.push(b.getAttribute('data-id'));b.setAttribute('aria-pressed','false');b.classList.remove('near')})});
-    var out={},done={};G.e.forEach(function(x){if(x[2]==='c')(out[x[0]]=out[x[0]]||[]).push(x[1])});
-    ids.forEach(function(i){if(out[i])out[i].sort(function(a,b){return ids.indexOf(a)-ids.indexOf(b)})});
-    function node(id,to){
-      var n=add('div','node g-'+G.n[id][0],null,to);partButton(id,n);
-      if(!out[id])return;
-      if(done[id]){add('span','again','↑ calls shown above',n);return}
-      done[id]=1;
-      var ul=add('ul','kids',null,n),sk=out[id].filter(function(j){return !reads.test(G.n[j][0])}),rest=out[id].filter(function(j){return reads.test(G.n[j][0])});
-      sk.forEach(function(j){node(j,add('li','',null,ul))});
-      if(rest.length){var u=add('div','uses',null,add('li','',null,ul));add('span','','uses ',u);rest.forEach(function(j){partButton(j,u)})}
+    var links=G.e.filter(function(x){return x[2]==='c'}),N;
+    var usage='An arrow goes from the caller to the part that it calls. Point at a part: blue arrows are its calls, yellow arrows are its callers. Drag to move, use + and − to zoom.';
+    var say=add('p','say',usage,fv),box=add('div','net',null,fv),svg=tag('svg',{role:'group','aria-label':'Network map of all parts and calls'},box),root=tag('g',{},svg);
+    N=layoutNet(ids,links,Math.max(1040,svg.clientWidth),Math.max(760,svg.clientHeight));
+    var eg=tag('g',{},root),ng=tag('g',{},root),E=[],D={};
+    function place(e){
+      var p=N[e.a],q=N[e.b],x=q.x-p.x,y=q.y-p.y,d=Math.sqrt(x*x+y*y)||1,ux=x/d,uy=y/d;
+      var c=Math.min(Math.abs((q.w/2)/(ux||1e-6)),Math.abs((q.h/2)/(uy||1e-6))),tx=q.x-ux*c,ty=q.y-uy*c;
+      e.l.setAttribute('d','M'+p.x+' '+p.y+'L'+(tx-ux*7)+' '+(ty-uy*7));
+      e.h.setAttribute('d','M'+tx+' '+ty+'L'+(tx-ux*9-uy*4)+' '+(ty-uy*9+ux*4)+'L'+(tx-ux*9+uy*4)+' '+(ty-uy*9-ux*4)+'Z');
     }
-    add('p','say','Read from left to right: a part, then the parts that it calls. Select a part to see it alone.',fv);
-    function section(title,test){
-      var roots=ids.filter(function(i){return out[i]&&!done[i]&&test(G.n[i][0])});if(!roots.length)return;
-      add('h4','',title,fv);roots.forEach(function(i){if(!done[i])node(i,add('div','tree',null,fv))});
+    function move(i){D[i].setAttribute('transform','translate('+N[i].x+' '+N[i].y+')')}
+    links.forEach(function(x){var e={a:x[0],b:x[1],l:tag('path',{'class':'ed'},eg),h:tag('path',{'class':'hd'},eg)};E.push(e);place(e)});
+    var view={x:0,y:0,k:1},drag=null,moved=false;
+    function apply(){root.setAttribute('transform','translate('+view.x+' '+view.y+') scale('+view.k+')')}
+    function light(id){
+      if(drag)return;
+      root.classList.toggle('sel',!!id);var near={},outs=0,ins=0;
+      E.forEach(function(e){var o=e.a===id,n=e.b===id;[e.l,e.h].forEach(function(el){el.classList.toggle('out',o);el.classList.toggle('in',n)});if(o){near[e.b]=1;outs++}if(n){near[e.a]=1;ins++}if(o||n){eg.appendChild(e.l);eg.appendChild(e.h)}});
+      ids.forEach(function(i){D[i].classList.toggle('me',i===id);D[i].classList.toggle('near',!!near[i])});
+      say.textContent=id?id+' calls '+outs+' parts and '+ins+' parts call it.':usage;
     }
-    section('A schedule starts these',function(g){return g==='routine'});
-    section('You start these',function(g){return !reads.test(g)});
-    section('Mods and scripts that call a script',function(g){return reads.test(g)});
+    ids.forEach(function(i){
+      var g=D[i]=tag('g',{'class':'nd g-'+G.n[i][0],tabindex:'0',role:'button','aria-label':i,'data-id':i},ng),p=N[i];
+      tag('rect',{x:-p.w/2,y:-11,width:p.w,height:22,rx:6},g);var t=tag('text',{'text-anchor':'middle',y:4},g);t.textContent=i;move(i);
+      g.addEventListener('pointerenter',function(){light(i)});g.addEventListener('focus',function(){light(i)});
+      g.addEventListener('pointerleave',function(){light(null)});g.addEventListener('blur',function(){light(null)});
+      g.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(i,true)}});
+    });
+    function zoom(f,cx,cy){var k=Math.max(.3,Math.min(3,view.k*f));view.x=cx-(cx-view.x)*k/view.k;view.y=cy-(cy-view.y)*k/view.k;view.k=k;apply()}
+    function fit(){
+      var w=svg.clientWidth,h=svg.clientHeight,a=1e9,b=1e9,c=-1e9,d=-1e9;
+      ids.forEach(function(i){var p=N[i];a=Math.min(a,p.x-p.w/2);b=Math.min(b,p.y-11);c=Math.max(c,p.x+p.w/2);d=Math.max(d,p.y+11)});
+      view.k=Math.min(1,(w-24)/(c-a),(h-24)/(d-b));view.x=(w-(a+c)*view.k)/2;view.y=(h-(b+d)*view.k)/2;apply();
+    }
+    var tools=add('div','zoom',null,box);
+    [['+','Zoom in',function(){zoom(1.25,svg.clientWidth/2,svg.clientHeight/2)}],['−','Zoom out',function(){zoom(.8,svg.clientWidth/2,svg.clientHeight/2)}],['fit','Show the full map',fit]].forEach(function(z){var b=add('button','',z[0],tools);b.type='button';b.setAttribute('aria-label',z[1]);b.addEventListener('click',z[2])});
+    svg.addEventListener('pointerdown',function(ev){var n=ev.target.closest('.nd');drag={id:n&&n.getAttribute('data-id'),x:ev.clientX,y:ev.clientY};moved=false;svg.setPointerCapture(ev.pointerId)});
+    svg.addEventListener('pointermove',function(ev){
+      if(!drag)return;var x=ev.clientX-drag.x,y=ev.clientY-drag.y;if(!moved&&Math.abs(x)+Math.abs(y)<4)return;moved=true;drag.x=ev.clientX;drag.y=ev.clientY;
+      if(drag.id){var p=N[drag.id];p.x+=x/view.k;p.y+=y/view.k;move(drag.id);E.forEach(function(e){if(e.a===drag.id||e.b===drag.id)place(e)})}else{view.x+=x;view.y+=y;apply()}
+    });
+    svg.addEventListener('pointerup',function(){var d=drag;drag=null;if(d&&d.id&&!moved)pick(d.id,true)});
+    // The wheel zooms only with Ctrl or a pinch, so that the page can still scroll over the map.
+    svg.addEventListener('wheel',function(ev){if(!ev.ctrlKey&&!ev.metaKey)return;ev.preventDefault();var r=svg.getBoundingClientRect();zoom(Math.exp(-ev.deltaY*.01),ev.clientX-r.left,ev.clientY-r.top)},{passive:false});
+    fit();
   }
   function pick(id,go){
     if(!G||!fv||!G.n[id])return;
