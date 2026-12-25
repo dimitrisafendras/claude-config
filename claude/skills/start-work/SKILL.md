@@ -53,7 +53,7 @@ Update the day document: `phase: "inbox"`.
 
 Classify each item: surface, severity (1 to 4), difficulty (XS, S, M, L) and model. Use the extra source's own classification rules when its file has them. Add a **repo** for each row; a PR row has its repo already. A source file can say which repo its items belong to (`projects.conf` marks the board's project with `board`).
 
-**Ready tickets only** (`references/coordinates.md`).
+**Ready tickets:** `references/coordinates.md`.
 
 **One owner for each ticket.** Before ranking, run `bash ~/.claude/claims.sh list` once and match each ticket row to its key (`<board>:<ticket>`). A row that another session owns (a live claim of an owner that is not this session) is not dispatched. Print it in its own group "running elsewhere" with the owner and the time left, and go on with the other rows. A row with no claim, or an expired claim, is free. Run `bash ~/.claude/claims.sh prune` first.
 
