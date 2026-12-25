@@ -43,6 +43,12 @@ grep -q 'id="f2"' "$T/map.html" && grep -q 'id="fv"' "$T/map.html" || { echo "FA
 grep -q '<section id="tools">' "$T/map.html" && grep -q 'href="#tools"' "$T/map.html" || { echo "FAIL: no Tools section or header link"; fail=1; }
 chk "tool count" "$(grep -o '<div class="stat"><b>[0-9]*</b><span>tools' "$T/map.html" | grep -o '[0-9]*' | head -1)" "$(awk '$1!="#" && $2==5' "$ROOT/claude/layers.conf" | wc -l | tr -d ' ')"
 chk "skill groups add up to the skills" "$(grep -o '<li class="sg [^"]*"><b>[^<]*([0-9]*)' "$T/map.html" | sed 's/.*(//; s/)//' | awk '{t+=$1} END{print t}')" "$nsk"
+if grep -q 'prefers-color-scheme' "$T/map.html"; then echo "FAIL: the page is not dark only"; fail=1; fi
+if grep -q '<section id="computer">' "$T/map.html"; then echo "FAIL: the state of this computer is in a page without SETUP_MAP_LOCAL"; fail=1; fi
+mkdir -p "$T/home/.claude/autonomy"
+echo '[{"id":"x","question":"Is this shown?","default":"yes"}]' > "$T/home/.claude/autonomy/decisions.json"
+HOME="$T/home" SETUP_MAP_LOCAL=1 SETUP_MAP_CORE="$ROOT" SETUP_MAP_PROFILE="" bash "$ROOT/claude/scripts/setup-map.sh" "$T/local.html" >/dev/null
+grep -q '<section id="computer">' "$T/local.html" && grep -q 'Is this shown?' "$T/local.html" || { echo "FAIL: no state of this computer with SETUP_MAP_LOCAL=1"; fail=1; }
 if grep -q '@@' "$T/map.html"; then echo "FAIL: a template token is left in the page"; fail=1; fi
 if SETUP_MAP_CORE="$T/none" bash "$ROOT/claude/scripts/setup-map.sh" "$T/x.html" >/dev/null 2>&1; then echo "FAIL: should refuse a missing repo"; fail=1; fi
 [ "$fail" = 0 ] && echo "setup-map: all tests passed"

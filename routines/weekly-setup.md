@@ -77,10 +77,13 @@ Read-only. Install nothing, push nothing, and run no sync or install script with
 
 ## Part 4: Setup map
 
-Run the generator; do not write or change it. Commit nothing. Republish only the existing Setup Map artifact, and do not delete an artifact or share it with other people. Publish the page of the core only: a page that the generator builds with a profile holds company and project names, so never publish that page.
+Run the generator; do not write or change it. Commit nothing. Republish only the existing Setup Map artifact, and do not delete an artifact or share it with other people. A page with a profile or with the state of this computer holds private names: publish it only to an artifact that only the user can open (step 2), and never commit it.
 
 1. Find the generator. The main checkout is the folder in `~/.claude/claude-config.repo` (`~/Projects/claude-config` when the file is missing or empty). The generator is `claude/scripts/setup-map.sh` in it, or the installed link `setup-map.sh` in `~/.claude`. If neither exists, write the one line "setup-map: no generator (claude/scripts/setup-map.sh), nothing to do" to the section and go to part 5.
-2. Run the generator with `bash` and with the variable `SETUP_MAP_PROFILE` set to empty (`SETUP_MAP_PROFILE= bash <generator>`), so that the page holds the core only. It writes the page and prints the path of the HTML file. If it fails or prints no file that exists, write the output (short) to the section, publish nothing, and go to part 5.
+2. Choose the content by the access of the artifact (`get_artifact`, the value `read`):
+   - `owner` (only the user can open it): the full page. Write the scheduled tasks to a file as in part 1 step 2, then run `SETUP_MAP_LOCAL=1 SETUP_MAP_TASKS=<that file> bash <generator>`. It holds the core, the profile and a snapshot of this computer.
+   - Any other value, or not known: the core only, `SETUP_MAP_PROFILE= bash <generator>`.
+   If the generator fails or prints no file that exists, write the output (short) to the section, publish nothing, and go to part 5.
 3. Run `bash ~/.claude/autonomy.sh check` again. If it fails, publish nothing and stop the run (see "Hard rules").
 4. Republish the page with the Artifact tool. Use the artifact URL in `docs/setup-map-url` of the main checkout, if the file exists. Else find the artifact with `action: "list"` by the title "Setup Map". Read it first, then publish the new file to its URL. If there is no such artifact, publish a new one and put its URL in the report.
 5. Write the section `## Setup map`: the generator path, its result, the artifact URL, and what you did not do.

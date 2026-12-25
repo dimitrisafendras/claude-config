@@ -319,6 +319,46 @@ tools = [x for x in skills if layer_of.get(x[0]) == 5]
 N_TOOLS = len(tools)
 tools_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-l5', 1) for n, d, c in tools)
 
+# ---- this computer: a snapshot of its state. Only with SETUP_MAP_LOCAL=1, so the copy in the repo never holds it.
+local_html, local_nav = '', ''
+if os.environ.get('SETUP_MAP_LOCAL') == '1':
+    home = os.path.expanduser('~/.claude')
+    def load(q, empty):
+        try: return json.load(open(q, encoding='utf-8'))
+        except (OSError, ValueError): return empty
+    def row(name, text, g='script'):
+        return '<li class="item g-%s"><span class="nm">%s</span><span class="ds">%s</span></li>' % (g, e(name), e(text))
+    def pane(title, cmd, rows, note):
+        if not rows: rows = ['<li class="item"><span class="nm">none</span><span class="ds">nothing to show</span></li>']
+        return '<div class="head sub2"><h3>%s</h3><span class="n">%s</span></div><div class="term"><div class="cmd"><b>$</b>%s</div><ul class="rows">%s</ul></div>' % (e(title), e(note), e(cmd), ''.join(rows))
+    runs = load(home + '/autonomy/last-run.json', {})
+    loops = [row(k, 'last run ' + str(v).replace('T', ' ').replace('Z', ' UTC'), 'routine') for k, v in sorted(runs.items(), key=lambda x: str(x[1]), reverse=True)]
+    opened = [d for d in load(home + '/autonomy/decisions.json', []) if not (d.get('resolved') or d.get('resolvedAt'))]
+    decisions = [row(d.get('ticket') or 'no ticket', '%s Default: %s.' % (d.get('question', ''), d.get('default', '')), 'l1') for d in sorted(opened, key=lambda d: str(d.get('deadline', '')), reverse=True)]
+    tasks = []
+    tf = os.environ.get('SETUP_MAP_TASKS', '')
+    if tf and os.path.isfile(tf):
+        for line in open(tf, encoding='utf-8'):
+            c = line.rstrip('\n').split('\t')
+            if len(c) > 1: tasks.append(row(c[0], '%s · %s' % ('off' if len(c) > 3 and c[3] == 'off' else 'on', c[1]), 'routine'))
+    on = load(home + '/settings.json', {}).get('enabledPlugins', {})
+    plugs = [row(k.split('@')[0], '%s · %s' % ('on' if v else 'off', k.split('@')[-1]), 'mod') for k, v in sorted(on.items(), key=lambda x: (not x[1], x[0]))]
+    pskills = []
+    for key, inst in sorted(load(home + '/plugins/installed_plugins.json', {}).get('plugins', {}).items()):
+        if not on.get(key) or not inst: continue
+        for q in sorted(glob.glob(inst[-1].get('installPath', '') + '/skills/*/SKILL.md')):
+            n = key.split('@')[0] + ':' + os.path.basename(os.path.dirname(q))
+            pskills.append(row(n, first_sentence(front(q).get('description', ''), 150), 'l9'))
+    local_nav = '<a href="#computer">computer</a>'
+    local_html = ('<section id="computer"><div class="head"><h2>This computer</h2><span class="n">snapshot</span></div>'
+        '<p class="sub">What ran, what waits for you and what is installed, at the time on top of this page. It does not update by itself.</p>'
+        + pane('Waits for you', 'decisions.sh list', decisions, '%d open decisions' % len(decisions))
+        + pane('Loops', 'autonomy.sh status', loops, '%d with a run' % len(loops))
+        + (pane('Scheduled tasks', 'list scheduled tasks', tasks, '%d tasks' % len(tasks)) if tasks else '')
+        + pane('Plugins', 'claude plugin list', plugs, '%d on, %d off' % (sum(1 for v in on.values() if v), sum(1 for v in on.values() if not v)))
+        + pane('Skills of plugins', 'ls plugin skills', pskills, '%d skills' % len(pskills))
+        + '</section>')
+
 # ---- the footer facts come from the settings of the repo, when they are there ----
 foot = []
 try:
@@ -346,8 +386,6 @@ page = r"""<!DOCTYPE html>
 :root{--bg:#0a0d22;--panel:#0f1430;--raised:#182049;--ink:#eef1ff;--dim:#8f9ac6;--line:#283069;--dot:#1b2150;
 --skill:#38d8f0;--mod:#b996ff;--routine:#ffc44d;--script:#45e3a4;--l1:#ff8fb1;--l2:#38d8f0;--l3:#7aa8ff;--l4:#ff7a5c;--l5:#d7e85a;--l9:#c3c9e6;--glow:.16;
 --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;--body:"Geist",ui-sans-serif,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;color-scheme:dark}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f2f3fb;--panel:#ffffff;--raised:#e9ebf8;--ink:#131a3d;--dim:#535d88;--line:#d3d7ee;--dot:#dfe2f3;--skill:#087a90;--mod:#6638d2;--routine:#8f5f06;--script:#12764e;--l1:#b92d62;--l2:#087a90;--l3:#2b55c4;--l4:#b8401f;--l5:#5f6d05;--l9:#5a6288;--glow:.10;color-scheme:light}}
-:root[data-theme="light"]{--bg:#f2f3fb;--panel:#ffffff;--raised:#e9ebf8;--ink:#131a3d;--dim:#535d88;--line:#d3d7ee;--dot:#dfe2f3;--skill:#087a90;--mod:#6638d2;--routine:#8f5f06;--script:#12764e;--l1:#b92d62;--l2:#087a90;--l3:#2b55c4;--l4:#b8401f;--l5:#5f6d05;--l9:#5a6288;--glow:.10;color-scheme:light}
 *{box-sizing:border-box}
 body{background-color:var(--bg);background-image:radial-gradient(38rem 16rem at 22% 9rem,color-mix(in srgb,var(--mod) calc(var(--glow)*100%),transparent),transparent 70%),radial-gradient(34rem 15rem at 76% 6rem,color-mix(in srgb,var(--skill) calc(var(--glow)*100%),transparent),transparent 70%),radial-gradient(var(--dot) 1px,transparent 1.2px);background-repeat:no-repeat,no-repeat,repeat;background-size:100% 30rem,100% 30rem,22px 22px;color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;padding-block:0 4rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
@@ -539,6 +577,7 @@ ul.rows{list-style:none;margin:0;padding:.4rem 0}
 .ds{color:var(--dim)}
 .ds::before{content:"# ";opacity:.6}
 .none{color:var(--dim);margin:0;padding:.4rem .9rem}
+.sub2{margin-top:1.4rem}.sub2 h3{margin:0;font:inherit;font-weight:700;font-size:1.15rem}
 .sg{display:flex;flex-wrap:wrap;gap:0 2ch;padding:.8rem .9rem .2rem;color:var(--k)}
 .sg:first-child{padding-top:.3rem}
 .sg[hidden]{display:none}
@@ -574,7 +613,9 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
+<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a>@@LOCAL_NAV@@</nav>
+
+@@LOCAL@@
 
 <section id="fit">
 <div class="head"><h2>How it fits</h2></div>
@@ -904,7 +945,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
              ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
-             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
+             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('LOCAL', local_html), ('LOCAL_NAV', local_nav), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
 PY_END
