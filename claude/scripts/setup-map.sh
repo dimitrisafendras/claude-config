@@ -3,7 +3,7 @@
 # Usage: setup-map.sh [output.html]   prints the path of the file it wrote.
 # The facts come from this repo and the recorded profile, so each run is current. It changes nothing else.
 # The routine `weekly-setup` (part 4) runs this and publishes the page as an artifact.
-# Environment: SETUP_MAP_CORE (the repo), SETUP_MAP_PROFILE (the profile folder; empty means the core alone), SETUP_MAP_OUT (default output).
+# Environment: SETUP_MAP_CORE (the repo), SETUP_MAP_PROFILE (the profile folder; the default is none, so the page holds the core alone), SETUP_MAP_OUT (default output).
 set -euo pipefail
 D="${HOME}/.claude"
 self="${BASH_SOURCE[0]}"; while [ -L "$self" ]; do t="$(readlink "$self")"; case "$t" in /*) self="$t";; *) self="$(dirname "$self")/$t";; esac; done
@@ -15,7 +15,6 @@ if [ -z "$core" ]; then
 fi
 [ -n "$core" ] && [ -d "$core/claude/skills" ] || { echo "setup-map: no repo found (set SETUP_MAP_CORE)" >&2; exit 2; }
 profile="${SETUP_MAP_PROFILE:-}"
-if [ -z "${SETUP_MAP_PROFILE+x}" ] && [ -f "$D/claude-config.profile" ]; then profile="$(head -1 "$D/claude-config.profile" | tr -d '\r')"; fi
 [ -d "$profile" ] || profile=""
 out="${1:-${SETUP_MAP_OUT:-$D/setup-map.html}}"
 mkdir -p "$(dirname "$out")"
@@ -346,33 +345,6 @@ def picture():
                     % (g, g, e(title), len(members), e(what), chips, '<div class="bt"><span>calls →</span>%s</div>' % calls if calls else ''))
     return ''.join(kids)
 
-# ---- this computer: a snapshot of its state. Only with SETUP_MAP_LOCAL=1, so the copy in the repo never holds it.
-local_html, local_nav = '', ''
-if os.environ.get('SETUP_MAP_LOCAL') == '1':
-    home = os.path.expanduser('~/.claude')
-    def load(q, empty):
-        try: return json.load(open(q, encoding='utf-8'))
-        except (OSError, ValueError): return empty
-    def row(name, text, g='script'):
-        return '<li class="item g-%s"><span class="nm">%s</span><span class="ds">%s</span></li>' % (g, e(name), e(text))
-    def pane(title, cmd, rows, note):
-        if not rows: rows = ['<li class="item"><span class="nm">none</span><span class="ds">nothing to show</span></li>']
-        return '<div class="head sub2"><h3>%s</h3><span class="n">%s</span></div><div class="term"><div class="cmd"><b>$</b>%s</div><ul class="rows">%s</ul></div>' % (e(title), e(note), e(cmd), ''.join(rows))
-    on = load(home + '/settings.json', {}).get('enabledPlugins', {})
-    plugs = [row(k.split('@')[0], '%s · %s' % ('on' if v else 'off', k.split('@')[-1]), 'mod') for k, v in sorted(on.items(), key=lambda x: (not x[1], x[0]))]
-    pskills = []
-    for key, inst in sorted(load(home + '/plugins/installed_plugins.json', {}).get('plugins', {}).items()):
-        if not on.get(key) or not inst: continue
-        for q in sorted(glob.glob(inst[-1].get('installPath', '') + '/skills/*/SKILL.md')):
-            n = key.split('@')[0] + ':' + os.path.basename(os.path.dirname(q))
-            pskills.append(row(n, first_sentence(front(q).get('description', ''), 150), 'l9'))
-    local_nav = '<a href="#computer">plugins</a>'
-    local_html = ('<section id="computer"><div class="head"><h2>Plugins</h2><span class="n">this computer</span></div>'
-        '<p class="sub">Add-ons from other people that are installed here. They are not part of the repo.</p>'
-        + pane('Installed', 'claude plugin list', plugs, '%d on, %d off' % (sum(1 for v in on.values() if v), sum(1 for v in on.values() if not v)))
-        + pane('Skills that they add', 'ls plugin skills', pskills, '%d skills' % len(pskills))
-        + '</section>')
-
 # ---- the footer facts come from the settings of the repo, when they are there ----
 foot = []
 try:
@@ -637,7 +609,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#picture">picture</a><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a>@@LOCAL_NAV@@</nav>
+<nav aria-label="Sections"><a href="#picture">picture</a><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
 
 <section id="picture">
 <div class="head"><h2>The whole setup</h2><span class="n">@@N_EDGES@@ calls</span></div>
@@ -745,8 +717,6 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="scrim" id="scrim" hidden></div>
 <aside class="dr" id="dr" role="dialog" aria-modal="true" aria-label="Details" hidden><div class="drin" id="drin"></div></aside>
 <script type="application/json" id="ddata">@@DDATA@@</script>
-@@LOCAL@@
-
 <footer># @@FOOTER@@</footer>
 </div>
 <script>
@@ -975,7 +945,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
              ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
-             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('PICTURE', picture()), ('LOCAL', local_html), ('LOCAL_NAV', local_nav), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
+             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('PICTURE', picture()), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
 PY_END
