@@ -40,6 +40,8 @@ chk "the index has each part of the graph" "$(graph index)" "True"
 chk "the index has each script and agent" "$(graph scripts)" "$nex"
 chk "the index has no empty group" "$(graph empty)" "0"
 grep -q 'id="f2"' "$T/map.html" && grep -q 'id="fv"' "$T/map.html" || { echo "FAIL: the call graph has no search or no view"; fail=1; }
+grep -q '<section id="tools">' "$T/map.html" && grep -q 'href="#tools"' "$T/map.html" || { echo "FAIL: no Tools section or header link"; fail=1; }
+chk "tool count" "$(grep -o '<div class="stat"><b>[0-9]*</b><span>tools' "$T/map.html" | grep -o '[0-9]*' | head -1)" "$(awk '$1!="#" && $2==5' "$ROOT/claude/layers.conf" | wc -l | tr -d ' ')"
 if grep -q '@@' "$T/map.html"; then echo "FAIL: a template token is left in the page"; fail=1; fi
 if SETUP_MAP_CORE="$T/none" bash "$ROOT/claude/scripts/setup-map.sh" "$T/x.html" >/dev/null 2>&1; then echo "FAIL: should refuse a missing repo"; fail=1; fi
 [ "$fail" = 0 ] && echo "setup-map: all tests passed"

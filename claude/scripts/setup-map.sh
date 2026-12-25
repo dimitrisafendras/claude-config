@@ -305,6 +305,10 @@ for q in sorted(glob.glob(CORE + '/claude/agents/*.md')):
 details_json = json.dumps(details, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 
 skills_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % group_of(n), 1) for n, d, c in skills)
+# The tools are the skills of layer 5 of layers.conf: one exact job that all layers can use.
+tools = [x for x in skills if layer_of.get(x[0]) == 5]
+N_TOOLS = len(tools)
+tools_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-l5', 1) for n, d, c in tools)
 
 # ---- the footer facts come from the settings of the repo, when they are there ----
 foot = []
@@ -424,7 +428,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .col .row rect{fill:transparent}
 .col .row:focus-visible rect{stroke:var(--skill);stroke-width:1.5}
 .col .arc{fill:none;stroke-width:1.8}
-.col .arc{stroke:var(--k)}
+.col .arc{stroke:var(--k);stroke-width:2;stroke-linecap:round}
 .col .arc.in{stroke-dasharray:5 3}
 .col .tip{fill:var(--k);stroke:none}
 .col.sel .row{opacity:.28}
@@ -449,7 +453,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .uses .pt{color:var(--k)}
 .again{color:var(--dim);margin-left:1ch;white-space:nowrap;line-height:1.7}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
-.ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
+.ixg{display:grid;grid-template-columns:25ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
 .ixp{display:flex;flex-wrap:wrap;gap:.15rem .5ch;align-content:flex-start}
 .pt{font:inherit;color:var(--ink);background:none;border:1px solid transparent;border-radius:5px;padding:.05rem .8ch;cursor:pointer;white-space:nowrap}
@@ -550,6 +554,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <p class="lede">Everything in the Claude Code config of this computer, and the <b>@@N_FLOWS@@ flows</b> that tie the parts together. Each section is a command and its output. The same color marks a kind of part in every section.</p>
 <div class="stats">
 <div class="stat"><b>@@N_SKILLS@@</b><span>skills</span></div>
+<div class="stat"><b>@@N_TOOLS@@</b><span>tools</span></div>
 <div class="stat"><b>@@N_MODS@@</b><span>mods</span></div>
 <div class="stat"><b>@@N_ROUT@@</b><span>routines</span></div>
 <div class="stat"><b>@@N_EXTRA@@</b><span>scripts and agents</span></div>
@@ -557,7 +562,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
+<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
 
 <section id="fit">
 <div class="head"><h2>How it fits</h2></div>
@@ -608,6 +613,15 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="fv" id="fv" aria-live="polite"><p class="com">This view needs JavaScript.</p></div>
 </div>
 <script type="application/json" id="gdata">@@GDATA@@</script>
+</section>
+
+<section id="tools">
+<div class="head"><h2>Tools</h2><span class="n">@@N_TOOLS@@ tools</span></div>
+<p class="sub">Skills that do one exact job, such as a browser or a phone simulator. You type them, and other skills can call them.</p>
+<div class="term"><div class="cmd"><b>$</b>grep -w 5 ~/.claude/layers.conf</div>
+<ul class="rows grid k-skill">
+@@TOOLS@@
+</ul></div>
 </section>
 
 <section id="skills">
@@ -720,7 +734,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
   })}
   bindRows('.item[data-id]','data-id');bindRows('.log[data-n]','data-n');
   var cur=null,seen=[],wires=[],f2=document.getElementById('f2'),trail=document.getElementById('trail'),gcount=document.getElementById('gcount'),NS='http://www.w3.org/2000/svg';
-  var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){GL[r.getAttribute('data-g')]=r.querySelector('b').textContent});
+  // A group label says the layer in words, so that its number is not read as a count. The index adds the count.
+  var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){var g=r.getAttribute('data-g'),b=r.querySelector('b');GL[g]=b.textContent.replace(/^(\d+) (.+)$/,'$2 · layer $1');b.textContent=GL[g]+' ('+r.querySelectorAll('.pt').length+')'});
   var GO=Object.keys(GL),reads=/^(mod|script)$/;
   function partButton(id,to){var b=add('button','pt g-'+G.n[id][0],id,to);b.type='button';b.title=G.n[id][1]||'';b.addEventListener('click',function(){pick(id,true)});return b}
   // One column: a box for each group of parts, in the order of the index. Each box has one wire to the card.
@@ -746,23 +761,24 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var usage='Each row is one part of the setup. Point at a row: solid lines go to the parts that it calls, dashed lines come from the parts that call it. A line has the color of the section of the caller. Press a row to open its flow.';
     var say=add('p','say',usage,fv),Y={},y=14,last=null;
     ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=22});
-    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=40,NW=240,H=y+6;
+    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=100,NW=190,H=y+6;
     var svg=tag('svg',{'class':'col',viewBox:'0 0 '+W+' '+H,role:'group','aria-label':'All parts in one column'},fv),arcs=tag('g',{},svg),rows={},group=null;
     function clip(t,n){return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.:;(-]+$/,'')+'…'}
-    // Straight lines between the names and the descriptions: each direction has one vertical line, with a branch
-    // that goes back to the end of each name.
-    function end(i){return X+14+i.length*7.3+8}
+    // Straight lines left of the dots: each direction has one vertical line, with a short branch to each dot.
     function lines(id,list,side){
-      var t=X+NW-(side==='out'?48:24);
+      var t=side==='out'?X-46:X-76,e=X-10;
       // The chosen part has two rows of line ends, so that the two directions do not cover each other.
-      var me=Y[id]+(side==='out'?-4:4);
-      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x-2)+' '+y+'l8 -4v8z'},arcs)}
+      var me=Y[id]+(side==='out'?-5:5);
+      // An arrow points out of the dot of the caller, and in to the dot of the called part.
+      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x+3)+' '+y+'l-9 -4.5v9z'},arcs)}
+      function tail(y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(e-17)+' '+y+'l9 -4.5v9z'},arcs)}
       // One line for each part, in the color of the section of the caller. The longest comes first, so that each
       // nearer line stays visible on top of the shared vertical part.
       list.slice().sort(function(a,b){return Math.abs(Y[b]-Y[id])-Math.abs(Y[a]-Y[id])}).forEach(function(j){
         var g=G.n[side==='out'?id:j][0];
-        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+end(id)+' '+me+'H'+t+'V'+Y[j]+'H'+end(j)},arcs);
-        if(side==='out')head(end(j),Y[j],g);else head(end(id),me,g);
+        var d=Y[j]<me?-1:1,c=Math.min(7,Math.abs(Y[j]-me)/2);
+        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+e+' '+me+'H'+(t+c)+'Q'+t+' '+me+' '+t+' '+(me+d*c)+'V'+(Y[j]-d*c)+'Q'+t+' '+Y[j]+' '+(t+c)+' '+Y[j]+'H'+e},arcs);
+        if(side==='out'){head(e,Y[j],g);tail(me,g)}else{head(e,me,g);tail(Y[j],g)}
       });
     }
     function light(id){
@@ -777,8 +793,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
       tag('rect',{x:X-10,y:Y[i]-11,width:W-X+6,height:22,rx:5},r);
       tag('circle',{cx:X,cy:Y[i],r:6},r);
       tag('text',{x:X+14,y:Y[i]+4},r).textContent=i;
-      if(!narrow)tag('text',{'class':'d',x:X+14+NW,y:Y[i]+4},r).textContent=clip(G.n[i][1]||'',100);
-      if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-18},r).textContent=GL[g]}
+      if(!narrow)tag('text',{'class':'d',x:X+14+NW,y:Y[i]+4},r).textContent=clip(G.n[i][1]||'',108);
+      if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-18},r).textContent=GL[g]+' ('+ids.filter(function(j){return G.n[j][0]===g}).length+')'}
       r.addEventListener('pointerenter',function(){light(i)});r.addEventListener('focus',function(){light(i)});
       r.addEventListener('click',function(){pick(i,true)});
       r.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(i,true)}});
@@ -874,7 +890,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
              ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
-             ('SKILLS', skills_html), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
+             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
 PY_END
