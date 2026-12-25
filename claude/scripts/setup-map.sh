@@ -424,8 +424,9 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .col .row rect{fill:transparent}
 .col .row:focus-visible rect{stroke:var(--skill);stroke-width:1.5}
 .col .arc{fill:none;stroke-width:1.8}
-.col .arc.out,.col .tip.out{stroke:var(--skill)}.col .tip.out{fill:var(--skill)}
-.col .arc.in{stroke:var(--routine)}.col .tip.in{fill:var(--routine);stroke:var(--routine)}
+.col .arc{stroke:var(--k)}
+.col .arc.in{stroke-dasharray:5 3}
+.col .tip{fill:var(--k);stroke:none}
 .col.sel .row{opacity:.28}
 .col.sel .row.near,.col.sel .row.me{opacity:1}
 .col.sel .row.me text{font-weight:700;fill:var(--k)}
@@ -742,7 +743,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
     cur=null;seen=[];wires=[];trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
     var ids=[];GO.forEach(function(g){[].forEach.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){ids.push(b.getAttribute('data-id'));b.setAttribute('aria-pressed','false');b.classList.remove('near')})});
-    var usage='Each row is one part of the setup. Point at a row: blue arrows go to the parts that it calls, yellow arrows come from the parts that call it. Press a row to open its flow.';
+    var usage='Each row is one part of the setup. Point at a row: solid lines go to the parts that it calls, dashed lines come from the parts that call it. A line has the color of the section of the caller. Press a row to open its flow.';
     var say=add('p','say',usage,fv),Y={},y=14,last=null;
     ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=22});
     var narrow=fv.clientWidth<640,W=narrow?420:1040,X=40,NW=240,H=y+6;
@@ -752,15 +753,17 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     // that goes back to the end of each name.
     function end(i){return X+14+i.length*7.3+8}
     function lines(id,list,side){
-      if(!list.length)return;
-      var t=X+NW-(side==='out'?48:24),ys=list.map(function(j){return Y[j]}).concat(Y[id]),d='M'+t+' '+Math.min.apply(null,ys)+'V'+Math.max.apply(null,ys);
+      var t=X+NW-(side==='out'?48:24);
       // The chosen part has two rows of line ends, so that the two directions do not cover each other.
       var me=Y[id]+(side==='out'?-4:4);
-      function head(x,y){tag('path',{'class':'tip '+side,d:'M'+(x-2)+' '+y+'l8 -4v8z'},arcs)}
-      d+='M'+t+' '+me+'H'+end(id);
-      list.forEach(function(j){d+='M'+t+' '+Y[j]+'H'+end(j);if(side==='out')head(end(j),Y[j])});
-      if(side==='in')head(end(id),me);
-      tag('path',{'class':'arc '+side,d:d},arcs);
+      function head(x,y,g){tag('path',{'class':'tip '+side+' g-'+g,d:'M'+(x-2)+' '+y+'l8 -4v8z'},arcs)}
+      // One line for each part, in the color of the section of the caller. The longest comes first, so that each
+      // nearer line stays visible on top of the shared vertical part.
+      list.slice().sort(function(a,b){return Math.abs(Y[b]-Y[id])-Math.abs(Y[a]-Y[id])}).forEach(function(j){
+        var g=G.n[side==='out'?id:j][0];
+        tag('path',{'class':'arc '+side+' g-'+g,d:'M'+end(id)+' '+me+'H'+t+'V'+Y[j]+'H'+end(j)},arcs);
+        if(side==='out')head(end(j),Y[j],g);else head(end(id),me,g);
+      });
     }
     function light(id){
       arcs.textContent='';svg.classList.toggle('sel',!!id);var near={},out=[],inn=[];
