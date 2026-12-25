@@ -20,6 +20,8 @@ Work starts from a ticket and ends on it. Each step leaves its mark there:
 
 **Closing record.** One comment when the ticket reaches done: what changed, the PR, how it was verified (the result of each acceptance criterion), and what is left. A board whose source file forbids it keeps that rule.
 
+Control from the board (start, questions, answers, stop) is in `board-control.md`. Every agent comment starts with `Claude:`.
+
 ## Who writes
 
 One ticket has one writer at a time: the agent that holds its claim.
