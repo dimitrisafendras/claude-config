@@ -45,7 +45,7 @@ Else start at stage 1.
 Collect the sources in parallel:
 
 - **PRs** (from the script): keep a PR when CI is `red`, `conflict` is true, or `review` is `CHANGES_REQUESTED`. A green, approved, non-draft PR becomes a "ready to merge" row (ci-watch merges it by the one rule of `merge-when-green`). Other PRs (waiting for review, CI pending) go into one summary line, not into rows.
-- **Extra sources**: one per file of the scope in `~/.claude/start-work.d/`, as that file says. Merge a ticket and a PR into one row when the PR title, branch or link carries the ticket id. What a source file gives, for any board, is in the `ticket` skill (`references/board.md`).
+- **Extra sources**: one per file of the scope in `~/.claude/start-work.d/`, as that file says. Merge a ticket and a PR into one row when the PR title, branch or link carries the ticket id.
 
 Update the day document: `phase: "inbox"`.
 
@@ -53,7 +53,7 @@ Update the day document: `phase: "inbox"`.
 
 Classify each item: surface, severity (1 to 4), difficulty (XS, S, M, L) and model. Use the extra source's own classification rules when its file has them. Add a **repo** for each row; a PR row has its repo already. A source file can say which repo its items belong to (`projects.conf` marks the board's project with `board`).
 
-**Ready tickets only.** A ticket with no acceptance criteria, or with two readings, goes to "needs you": say what is missing, and offer the text with `/ticket check <id>`.
+**Ready tickets:** `references/coordinates.md`.
 
 **One owner for each ticket.** Before ranking, run `bash ~/.claude/claims.sh list` once and match each ticket row to its key (`<board>:<ticket>`). A row that another session owns (a live claim of an owner that is not this session) is not dispatched. Print it in its own group "running elsewhere" with the owner and the time left, and go on with the other rows. A row with no claim, or an expired claim, is free. Run `bash ~/.claude/claims.sh prune` first.
 
