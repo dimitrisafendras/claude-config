@@ -412,23 +412,24 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .all:hover{border-color:var(--skill)}
 .all:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
 .all[aria-pressed="true"]{border-color:var(--skill);color:var(--skill)}
-.fv.every{display:block;min-height:0;padding:0}
-.say{margin:0;padding:.6rem .9rem;color:var(--ink);border-bottom:1px solid var(--line);min-height:3.2em}
-.say b{color:var(--k)}
-.gw{overflow:auto;max-height:80vh;padding:0 .9rem 1rem 0}
-.mx{border-collapse:separate;border-spacing:0;width:auto;min-width:0;font-family:var(--mono);font-size:12px;line-height:1.2}
-.mx th,.mx td{padding:0;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
-.mx tr:last-child td{border-bottom:1px solid var(--line)}
-.mx thead th{position:sticky;top:0;z-index:2;background:var(--panel);vertical-align:bottom;font-weight:600}
-.mx thead th span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);padding:.4rem 0;margin:0 auto;color:var(--k);white-space:nowrap}
-.mx tbody th{position:sticky;left:0;z-index:1;background:var(--panel);text-align:right;padding-left:.9rem;white-space:nowrap}
-.mx thead th:first-child{left:0;z-index:3;text-align:right;vertical-align:bottom;padding:0 .6rem .4rem .9rem;color:var(--dim);font-weight:500}
-.mx tbody th button{font:inherit;font-weight:600;color:var(--k);background:none;border:0;padding:.15rem .6rem;cursor:pointer}
-.mx td{width:19px;min-width:19px;height:19px}
-.mx td.c::after{content:"";display:block;width:11px;height:11px;margin:auto;border-radius:3px;background:var(--k)}
-.mx .gs{border-right:2px solid var(--dim)}
-.mx tr.gs>*{border-bottom:2px solid var(--dim)}
-.mx .hl{background:color-mix(in srgb,var(--ink) 13%,var(--panel))}
+.fv.every{display:block;min-height:0;padding:0 .9rem 1.2rem;overflow-x:auto}
+.say{margin:0;padding:.6rem 0;color:var(--ink);border-bottom:1px solid var(--line)}
+.every h4{font:inherit;font-weight:600;color:var(--ink);margin:1.2rem 0 .4rem}
+.tree{padding:.5rem 0;border-bottom:1px solid var(--line)}
+.node{display:flex;align-items:flex-start}
+.node>.pt{flex:none;font-weight:600;color:var(--k);border-color:color-mix(in srgb,var(--k) 55%,var(--line));background:var(--bg);line-height:1.5}
+.kids{list-style:none;margin:0;padding:0;min-width:0}
+.node>.kids{position:relative;margin-left:1.4rem}
+.node>.kids::before{content:"";position:absolute;left:-1.4rem;top:.85rem;width:.7rem;border-top:1px solid var(--dim)}
+.kids>li{position:relative;padding:0 0 .25rem .7rem}
+.kids>li::before{content:"";position:absolute;left:-.7rem;top:.85rem;width:1.4rem;border-top:1px solid var(--dim)}
+.kids>li::after{content:"";position:absolute;left:-.7rem;top:0;bottom:0;border-left:1px solid var(--dim)}
+.kids>li:first-child::after{top:.85rem}
+.kids>li:last-child::after{bottom:auto;height:.85rem}
+.kids>li:only-child::after{display:none}
+.uses{display:flex;flex-wrap:wrap;align-items:center;gap:0 .2ch;max-width:62ch;color:var(--dim);line-height:1.6}
+.uses .pt{color:var(--k)}
+.again{color:var(--dim);margin-left:1ch;white-space:nowrap;line-height:1.7}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
 .ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
@@ -715,41 +716,34 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     GO.forEach(function(g){var m=ids.filter(function(i){return G.n[i][0]===g});if(m.length)box(c,cls,GL[g],g,m)});
     return c;
   }
-  // Everything: no part is chosen and no search is set. A grid of all calls: a row is a caller, a column is a part
-  // that it calls, a filled square is one call. It says each call in words at the pointer.
+  // Everything: no part is chosen and no search is set. One tree for each part that starts a flow, read from left to
+  // right. A call to a skill or a routine is a branch. The mods and the scripts of a part are one line. A part that
+  // calls others is drawn in full one time only.
   var every=document.getElementById('all');
   function showAll(){
     if(!G||!fv)return;
     [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
     cur=null;seen=[];wires=[];trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
-    [].forEach.call(ix.querySelectorAll('.pt'),function(b){b.setAttribute('aria-pressed','false');b.classList.remove('near')});
-    var calls={},rows=[],cols=[];G.e.forEach(function(x){if(x[2]==='c'){calls[x[0]+'>'+x[1]]=1;calls['>'+x[1]]=1;calls[x[0]+'>']=1}});
-    GO.forEach(function(g){[].forEach.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){var i=b.getAttribute('data-id');if(calls[i+'>'])rows.push(i);if(calls['>'+i])cols.push(i)})});
-    var usage='Read a row to see what a part calls. Read a column to see who calls it. Point at a square for the words.';
-    var say=add('p','say',usage,fv),wrap=add('div','gw',null,fv),t=add('table','mx',null,wrap),hr=add('tr','',null,add('thead','',null,t)),body=add('tbody','',null,t);
-    add('th','','caller ↓   calls →',hr);
-    function last(list,n){return n+1<list.length&&G.n[list[n+1]][0]!==G.n[list[n]][0]}
-    cols.forEach(function(c,n){var h=add('th','g-'+G.n[c][0]+(last(cols,n)?' gs':''),null,hr);h.scope='col';h.title=GL[G.n[c][0]];add('span','',c,h)});
-    var lit=[];
-    function light(tr,n,a,b){
-      lit.forEach(function(el){el.classList.remove('hl')});lit=[];say.textContent='';
-      if(!tr){say.textContent=usage;return}
-      [].forEach.call(tr.children,function(el){lit.push(el)});
-      if(n!==null)[].forEach.call(t.rows,function(x){lit.push(x.cells[n+1])});
-      lit.forEach(function(el){el.classList.add('hl')});
-      function name(i){add('b','g-'+G.n[i][0],i,say)}
-      function words(w){say.appendChild(document.createTextNode(w))}
-      name(a);
-      if(b){words(calls[a+'>'+b]?' calls ':' does not call ');name(b);words('.')}
-      else{var out=cols.filter(function(c){return calls[a+'>'+c]});words(' calls '+out.length+': ');out.forEach(function(c,k){if(k)words(', ');name(c)});words('.')}
+    var ids=[];GO.forEach(function(g){[].forEach.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){ids.push(b.getAttribute('data-id'));b.setAttribute('aria-pressed','false');b.classList.remove('near')})});
+    var out={},done={};G.e.forEach(function(x){if(x[2]==='c')(out[x[0]]=out[x[0]]||[]).push(x[1])});
+    ids.forEach(function(i){if(out[i])out[i].sort(function(a,b){return ids.indexOf(a)-ids.indexOf(b)})});
+    function node(id,to){
+      var n=add('div','node g-'+G.n[id][0],null,to);partButton(id,n);
+      if(!out[id])return;
+      if(done[id]){add('span','again','↑ calls shown above',n);return}
+      done[id]=1;
+      var ul=add('ul','kids',null,n),sk=out[id].filter(function(j){return !reads.test(G.n[j][0])}),rest=out[id].filter(function(j){return reads.test(G.n[j][0])});
+      sk.forEach(function(j){node(j,add('li','',null,ul))});
+      if(rest.length){var u=add('div','uses',null,add('li','',null,ul));add('span','','uses ',u);rest.forEach(function(j){partButton(j,u)})}
     }
-    rows.forEach(function(a,m){
-      var tr=add('tr','g-'+G.n[a][0]+(last(rows,m)?' gs':''),null,body),h=add('th','',null,tr),btn=add('button','',a,h);h.scope='row';btn.type='button';
-      btn.addEventListener('click',function(){pick(a,true)});btn.addEventListener('mouseenter',function(){light(tr,null,a)});btn.addEventListener('focus',function(){light(tr,null,a)});
-      cols.forEach(function(b,n){var yes=calls[a+'>'+b],td=add('td',(yes?'c ':'')+(last(cols,n)?'gs':''),null,tr);if(yes){td.title=a+' calls '+b;td.setAttribute('aria-label',td.title)}
-        td.addEventListener('mouseenter',function(){light(tr,n,a,b)})});
-    });
-    wrap.addEventListener('mouseleave',function(){light(null)});
+    add('p','say','Read from left to right: a part, then the parts that it calls. Select a part to see it alone.',fv);
+    function section(title,test){
+      var roots=ids.filter(function(i){return out[i]&&!done[i]&&test(G.n[i][0])});if(!roots.length)return;
+      add('h4','',title,fv);roots.forEach(function(i){if(!done[i])node(i,add('div','tree',null,fv))});
+    }
+    section('A schedule starts these',function(g){return g==='routine'});
+    section('You start these',function(g){return !reads.test(g)});
+    section('Mods and scripts that call a script',function(g){return reads.test(g)});
   }
   function pick(id,go){
     if(!G||!fv||!G.n[id])return;
