@@ -319,6 +319,33 @@ tools = [x for x in skills if layer_of.get(x[0]) == 5]
 N_TOOLS = len(tools)
 tools_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-l5', 1) for n, d, c in tools)
 
+# ---- the picture: every part in a box of its group, top to bottom in the order of a piece of work. Under each box are the
+# groups that it calls, with the number of calls. The boxes are links to the details.
+PIC = [('routine', 'Routines', 'Prompts that a schedule starts. Nobody watches.'),
+       ('l1', 'Intake skills', 'Collect the work and put it in order.'),
+       ('l2', 'Dispatch skills', 'Decide which agents do the work, and where.'),
+       ('l3', 'Environment skills', 'Make the app run, so that it can be seen.'),
+       ('l4', 'Finish skills', 'Merge, deploy, check and ship.'),
+       ('l5', 'Tools', 'One exact job, such as a browser or a simulator.'),
+       ('l9', 'View skills', 'Show the state. They change nothing.'),
+       ('l0', 'Other skills', 'Skills in no layer.'),
+       ('script', 'Scripts and agents', 'Shell files and helpers that do the exact work.'),
+       ('mod', 'Mods', 'Code inside the app. The app starts it at an event, and it can refuse a call.')]
+pic_name = {g: t for g, t, _ in PIC}
+def picture():
+    kids = []
+    for g, title, what in PIC:
+        members = [n for n in g_nodes if group_of(n) == g]
+        if not members: continue
+        to = {}
+        for (a, b), t in edges.items():
+            if t == 'c' and a in kind_of and b in kind_of and group_of(a) == g and group_of(b) != g: to[group_of(b)] = to.get(group_of(b), 0) + 1
+        calls = ''.join('<a class="to g-%s" href="#pic-%s">%s <b>%d</b></a>' % (h, h, e(pic_name[h].lower()), to[h]) for h, _, _ in PIC if h in to)
+        chips = ''.join('<button type="button" class="chip" data-id="%s" title="%s">%s</button>' % (e(n), e(about.get(n, '')), e(n)) for n in members)
+        kids.append('<div class="box g-%s" id="pic-%s"><div class="bh"><b>%s (%d)</b><span>%s</span></div><div class="bc">%s</div>%s</div>'
+                    % (g, g, e(title), len(members), e(what), chips, '<div class="bt"><span>calls →</span>%s</div>' % calls if calls else ''))
+    return ''.join(kids)
+
 # ---- this computer: a snapshot of its state. Only with SETUP_MAP_LOCAL=1, so the copy in the repo never holds it.
 local_html, local_nav = '', ''
 if os.environ.get('SETUP_MAP_LOCAL') == '1':
@@ -331,16 +358,6 @@ if os.environ.get('SETUP_MAP_LOCAL') == '1':
     def pane(title, cmd, rows, note):
         if not rows: rows = ['<li class="item"><span class="nm">none</span><span class="ds">nothing to show</span></li>']
         return '<div class="head sub2"><h3>%s</h3><span class="n">%s</span></div><div class="term"><div class="cmd"><b>$</b>%s</div><ul class="rows">%s</ul></div>' % (e(title), e(note), e(cmd), ''.join(rows))
-    runs = load(home + '/autonomy/last-run.json', {})
-    loops = [row(k, 'last run ' + str(v).replace('T', ' ').replace('Z', ' UTC'), 'routine') for k, v in sorted(runs.items(), key=lambda x: str(x[1]), reverse=True)]
-    opened = [d for d in load(home + '/autonomy/decisions.json', []) if not (d.get('resolved') or d.get('resolvedAt'))]
-    decisions = [row(d.get('ticket') or 'no ticket', '%s Default: %s.' % (d.get('question', ''), d.get('default', '')), 'l1') for d in sorted(opened, key=lambda d: str(d.get('deadline', '')), reverse=True)]
-    tasks = []
-    tf = os.environ.get('SETUP_MAP_TASKS', '')
-    if tf and os.path.isfile(tf):
-        for line in open(tf, encoding='utf-8'):
-            c = line.rstrip('\n').split('\t')
-            if len(c) > 1: tasks.append(row(c[0], '%s · %s' % ('off' if len(c) > 3 and c[3] == 'off' else 'on', c[1]), 'routine'))
     on = load(home + '/settings.json', {}).get('enabledPlugins', {})
     plugs = [row(k.split('@')[0], '%s · %s' % ('on' if v else 'off', k.split('@')[-1]), 'mod') for k, v in sorted(on.items(), key=lambda x: (not x[1], x[0]))]
     pskills = []
@@ -349,14 +366,11 @@ if os.environ.get('SETUP_MAP_LOCAL') == '1':
         for q in sorted(glob.glob(inst[-1].get('installPath', '') + '/skills/*/SKILL.md')):
             n = key.split('@')[0] + ':' + os.path.basename(os.path.dirname(q))
             pskills.append(row(n, first_sentence(front(q).get('description', ''), 150), 'l9'))
-    local_nav = '<a href="#computer">computer</a>'
-    local_html = ('<section id="computer"><div class="head"><h2>This computer</h2><span class="n">snapshot</span></div>'
-        '<p class="sub">What ran, what waits for you and what is installed, at the time on top of this page. It does not update by itself.</p>'
-        + pane('Waits for you', 'decisions.sh list', decisions, '%d open decisions' % len(decisions))
-        + pane('Loops', 'autonomy.sh status', loops, '%d with a run' % len(loops))
-        + (pane('Scheduled tasks', 'list scheduled tasks', tasks, '%d tasks' % len(tasks)) if tasks else '')
-        + pane('Plugins', 'claude plugin list', plugs, '%d on, %d off' % (sum(1 for v in on.values() if v), sum(1 for v in on.values() if not v)))
-        + pane('Skills of plugins', 'ls plugin skills', pskills, '%d skills' % len(pskills))
+    local_nav = '<a href="#computer">plugins</a>'
+    local_html = ('<section id="computer"><div class="head"><h2>Plugins</h2><span class="n">this computer</span></div>'
+        '<p class="sub">Add-ons from other people that are installed here. They are not part of the repo.</p>'
+        + pane('Installed', 'claude plugin list', plugs, '%d on, %d off' % (sum(1 for v in on.values() if v), sum(1 for v in on.values() if not v)))
+        + pane('Skills that they add', 'ls plugin skills', pskills, '%d skills' % len(pskills))
         + '</section>')
 
 # ---- the footer facts come from the settings of the repo, when they are there ----
@@ -577,6 +591,16 @@ ul.rows{list-style:none;margin:0;padding:.4rem 0}
 .ds{color:var(--dim)}
 .ds::before{content:"# ";opacity:.6}
 .none{color:var(--dim);margin:0;padding:.4rem .9rem}
+.box{border:1px solid color-mix(in srgb,var(--k) 55%,var(--line));border-radius:10px;background:var(--panel);margin:.6rem 0;scroll-margin-top:60px}
+.box:target{border-color:var(--k);border-width:2px}
+.bh{display:flex;flex-wrap:wrap;gap:0 2ch;padding:.55rem .9rem .35rem}
+.bh b{color:var(--k);font-size:1.05rem}.bh span{color:var(--dim)}
+.bc{display:flex;flex-wrap:wrap;gap:.3rem;padding:0 .9rem .6rem}
+.chip{font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:.1rem .8ch;cursor:pointer}
+.chip:hover{border-color:var(--k)}
+.chip:focus-visible,.to:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
+.bt{display:flex;flex-wrap:wrap;gap:.2rem 2ch;padding:.4rem .9rem .5rem;border-top:1px solid var(--line);color:var(--dim)}
+.to{color:var(--k);text-decoration:none}.to:hover{text-decoration:underline}
 .sub2{margin-top:1.4rem}.sub2 h3{margin:0;font:inherit;font-weight:700;font-size:1.15rem}
 .sg{display:flex;flex-wrap:wrap;gap:0 2ch;padding:.8rem .9rem .2rem;color:var(--k)}
 .sg:first-child{padding-top:.3rem}
@@ -613,9 +637,13 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a>@@LOCAL_NAV@@</nav>
+<nav aria-label="Sections"><a href="#picture">picture</a><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a>@@LOCAL_NAV@@</nav>
 
-@@LOCAL@@
+<section id="picture">
+<div class="head"><h2>The whole setup</h2><span class="n">@@N_EDGES@@ calls</span></div>
+<p class="sub">Read from top to bottom. A schedule or you start a piece of work. Each box lists its parts, and under it the boxes that it calls, with the number of calls. Select a name to see what it is.</p>
+@@PICTURE@@
+</section>
 
 <section id="fit">
 <div class="head"><h2>How it fits</h2></div>
@@ -717,6 +745,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="scrim" id="scrim" hidden></div>
 <aside class="dr" id="dr" role="dialog" aria-modal="true" aria-label="Details" hidden><div class="drin" id="drin"></div></aside>
 <script type="application/json" id="ddata">@@DDATA@@</script>
+@@LOCAL@@
+
 <footer># @@FOOTER@@</footer>
 </div>
 <script>
@@ -787,7 +817,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     el.addEventListener('click',function(){openD(id)});
     el.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openD(id)}});
   })}
-  bindRows('.item[data-id]','data-id');bindRows('.log[data-n]','data-n');
+  bindRows('.item[data-id]','data-id');bindRows('.chip[data-id]','data-id');bindRows('.log[data-n]','data-n');
   var cur=null,seen=[],wires=[],f2=document.getElementById('f2'),trail=document.getElementById('trail'),gcount=document.getElementById('gcount'),NS='http://www.w3.org/2000/svg';
   // A group label says the layer in words, so that its number is not read as a count. The index adds the count.
   var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){var g=r.getAttribute('data-g'),b=r.querySelector('b');GL[g]=b.textContent.replace(/^(\d+) (.+)$/,'$2 · layer $1');b.textContent=GL[g]+' ('+r.querySelectorAll('.pt').length+')'});
@@ -945,7 +975,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
              ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
-             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('LOCAL', local_html), ('LOCAL_NAV', local_nav), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
+             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('PICTURE', picture()), ('LOCAL', local_html), ('LOCAL_NAV', local_nav), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
 PY_END

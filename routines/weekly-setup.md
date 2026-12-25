@@ -77,11 +77,11 @@ Read-only. Install nothing, push nothing, and run no sync or install script with
 
 ## Part 4: Setup map
 
-Run the generator; do not write or change it. Commit nothing. Republish only the existing Setup Map artifact, and do not delete an artifact or share it with other people. A page with a profile or with the state of this computer holds private names: publish it only to an artifact that only the user can open (step 2), and never commit it.
+Run the generator; do not write or change it. Commit nothing. Republish only the existing Setup Map artifact, and do not delete an artifact or share it with other people. A page with a profile or with the plugins of this computer holds private names: publish it only to an artifact that only the user can open (step 2), and never commit it.
 
 1. Find the generator. The main checkout is the folder in `~/.claude/claude-config.repo` (`~/Projects/claude-config` when the file is missing or empty). The generator is `claude/scripts/setup-map.sh` in it, or the installed link `setup-map.sh` in `~/.claude`. If neither exists, write the one line "setup-map: no generator (claude/scripts/setup-map.sh), nothing to do" to the section and go to part 5.
 2. Choose the content by the access of the artifact (`get_artifact`, the value `read`):
-   - `owner` (only the user can open it): the full page. Write the scheduled tasks to a file as in part 1 step 2, then run `SETUP_MAP_LOCAL=1 SETUP_MAP_TASKS=<that file> bash <generator>`. It holds the core, the profile and a snapshot of this computer.
+   - `owner` (only the user can open it): the full page. Run `SETUP_MAP_LOCAL=1 bash <generator>`. It holds the core, the profile and the installed plugins of this computer.
    - Any other value, or not known: the core only, `SETUP_MAP_PROFILE= bash <generator>`.
    If the generator fails or prints no file that exists, write the output (short) to the section, publish nothing, and go to part 5.
 3. Run `bash ~/.claude/autonomy.sh check` again. If it fails, publish nothing and stop the run (see "Hard rules").

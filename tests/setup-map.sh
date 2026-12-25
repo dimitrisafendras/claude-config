@@ -45,10 +45,12 @@ chk "tool count" "$(grep -o '<div class="stat"><b>[0-9]*</b><span>tools' "$T/map
 chk "skill groups add up to the skills" "$(grep -o '<li class="sg [^"]*"><b>[^<]*([0-9]*)' "$T/map.html" | sed 's/.*(//; s/)//' | awk '{t+=$1} END{print t}')" "$nsk"
 if grep -q 'prefers-color-scheme' "$T/map.html"; then echo "FAIL: the page is not dark only"; fail=1; fi
 if grep -q '<section id="computer">' "$T/map.html"; then echo "FAIL: the state of this computer is in a page without SETUP_MAP_LOCAL"; fail=1; fi
-mkdir -p "$T/home/.claude/autonomy"
-echo '[{"id":"x","question":"Is this shown?","default":"yes"}]' > "$T/home/.claude/autonomy/decisions.json"
+mkdir -p "$T/home/.claude"
+echo '{"enabledPlugins":{"some-plugin@some-market":true}}' > "$T/home/.claude/settings.json"
 HOME="$T/home" SETUP_MAP_LOCAL=1 SETUP_MAP_CORE="$ROOT" SETUP_MAP_PROFILE="" bash "$ROOT/claude/scripts/setup-map.sh" "$T/local.html" >/dev/null
-grep -q '<section id="computer">' "$T/local.html" && grep -q 'Is this shown?' "$T/local.html" || { echo "FAIL: no state of this computer with SETUP_MAP_LOCAL=1"; fail=1; }
+grep -q '<section id="computer">' "$T/local.html" && grep -q 'some-plugin' "$T/local.html" || { echo "FAIL: no plugins with SETUP_MAP_LOCAL=1"; fail=1; }
+grep -q '<section id="picture">' "$T/map.html" || { echo "FAIL: no picture of the whole setup"; fail=1; }
+chk "the picture has each part once" "$(grep -o 'class="chip" data-id="[^"]*"' "$T/map.html" | wc -l | tr -d ' ')" "$(python3 -c 'import json,re,sys;print(len(json.loads(re.search(r"id=\"gdata\">(.*?)</script>",open(sys.argv[1]).read(),re.S).group(1))["n"]))' "$T/map.html")"
 if grep -q '@@' "$T/map.html"; then echo "FAIL: a template token is left in the page"; fail=1; fi
 if SETUP_MAP_CORE="$T/none" bash "$ROOT/claude/scripts/setup-map.sh" "$T/x.html" >/dev/null 2>&1; then echo "FAIL: should refuse a missing repo"; fail=1; fi
 [ "$fail" = 0 ] && echo "setup-map: all tests passed"
