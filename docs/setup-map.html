@@ -93,7 +93,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .all:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
 .all[aria-pressed="true"]{border-color:var(--skill);color:var(--skill)}
 .fv.every{display:block;min-height:0;padding:0}
-.say{position:sticky;top:44px;z-index:3;margin:0;padding:.6rem .9rem;color:var(--ink);background:var(--panel);border-bottom:1px solid var(--line)}
+.say{position:sticky;top:44px;z-index:3;margin:0;box-sizing:border-box;height:calc(4.8em + 1.2rem);line-height:1.6;overflow:hidden;padding:.6rem .9rem;color:var(--ink);background:var(--panel);border-bottom:1px solid var(--line)}
 .fv>svg.col{position:static;display:block;width:100%;height:auto;max-width:1040px;margin:0 auto;pointer-events:auto}
 .col .row{display:block;cursor:pointer;outline:none;border:0;padding:0}
 .col .row circle{fill:var(--k);stroke:var(--panel);stroke-width:2}
@@ -166,7 +166,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .wire{fill:none;stroke:var(--k);stroke-width:1.8;opacity:.8}
 .wire.dash{stroke-dasharray:4 4;opacity:.45}
 .tip{fill:var(--k)}
-@media (max-width:760px){.fv>svg.col{display:block}.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
+@media (max-width:760px){.say{height:calc(9.6em + 1.2rem)}.fv>svg.col{display:block}.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
 
 
 /* The listings: a name, then what it does as a comment. */
