@@ -10,7 +10,7 @@ You run alone. Nobody watches. The morning run is `morning-prep`; this run keeps
 Hard rules:
 - Limits: at most 60 tool calls and 30 minutes, not counting the lanes that you start. At a limit, write the report and stop.
 - Only tickets of the user. Never reassign, re-date or change a priority.
-- Start only a ticket that is ready (`ticket` skill, `references/ticket-definition.md`), not blocked, with no open decision record and no claim (`bash ~/.claude/claims.sh list`).
+- Start only a ticket that is ready (`ticket` skill, `references/ticket-definition.md`), not blocked, with no open decision record no open claim on the ticket (`paralel` `references/keep-the-board-current.md`, "Claim on the board") and no claim (`bash ~/.claude/claims.sh list`).
 - Never push a release tag, never send a message to other people, never touch secrets, sign-ins or money.
 - A denied tool call is not a failure: write it in the report, and go on or stop on doubt.
 
