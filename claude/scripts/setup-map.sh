@@ -745,19 +745,24 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var usage='Each row is one part of the setup. Point at a row: blue arrows go to the parts that it calls, yellow arrows come from the parts that call it. Press a row to open its flow.';
     var say=add('p','say',usage,fv),Y={},y=14,last=null;
     ids.forEach(function(i){var g=G.n[i][0];if(g!==last)y+=last===null?18:30;last=g;Y[i]=y;y+=22});
-    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=narrow?180:370,NW=176,R=X-12,H=y+6;
+    var narrow=fv.clientWidth<640,W=narrow?420:1040,X=84,NW=176,R=X-12,H=y+6;
     var svg=tag('svg',{'class':'col',viewBox:'0 0 '+W+' '+H,role:'group','aria-label':'All parts in one column'},fv),arcs=tag('g',{},svg),rows={},group=null;
     function clip(t,n){return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.:;(-]+$/,'')+'…'}
-    // Every arc is left of the dots. It starts at the caller and ends with its head at the called part.
-    function arrow(from,to,side){
-      var y1=Y[from],y2=Y[to],bend=R-Math.min(R-6,28+Math.abs(y2-y1)*.5)*1.3;bend=Math.max(bend,R-(R-6)*1.3);
-      tag('path',{'class':'arc '+side,d:'M'+R+' '+y1+'C'+bend+' '+y1+' '+bend+' '+y2+' '+(R-8)+' '+y2},arcs);
-      tag('path',{'class':'tip '+side,d:'M'+R+' '+y2+'l-9 -4v8z'},arcs);
+    // Straight lines left of the dots: each direction has one vertical line, with a short branch to each part.
+    function lines(id,list,side){
+      if(!list.length)return;
+      var t=side==='out'?R-22:R-46,ys=list.map(function(j){return Y[j]}).concat(Y[id]),d='M'+t+' '+Math.min.apply(null,ys)+'V'+Math.max.apply(null,ys);
+      // The chosen part has two rows of line ends, so that the two directions do not cover each other.
+      var me=Y[id]+(side==='out'?-4:4);
+      d+='M'+t+' '+me+'H'+R;
+      list.forEach(function(j){d+='M'+t+' '+Y[j]+'H'+R;if(side==='out')tag('path',{'class':'tip '+side,d:'M'+(R+2)+' '+Y[j]+'l-8 -4v8z'},arcs)});
+      if(side==='in')tag('path',{'class':'tip '+side,d:'M'+(R+2)+' '+me+'l-8 -4v8z'},arcs);
+      tag('path',{'class':'arc '+side,d:d},arcs);
     }
     function light(id){
       arcs.textContent='';svg.classList.toggle('sel',!!id);var near={},out=[],inn=[];
       if(id)G.e.forEach(function(x){if(x[2]!=='c')return;if(x[0]===id)out.push(x[1]);else if(x[1]===id)inn.push(x[0])});
-      out.forEach(function(j){near[j]=1;arrow(id,j,'out')});inn.forEach(function(j){near[j]=1;arrow(j,id,'in')});
+      out.concat(inn).forEach(function(j){near[j]=1});lines(id,out,'out');lines(id,inn,'in');
       ids.forEach(function(i){rows[i].classList.toggle('me',i===id);rows[i].classList.toggle('near',!!near[i])});
       say.textContent=id?id+' calls '+out.length+(out.length===1?' part, and ':' parts, and ')+inn.length+(inn.length===1?' part calls it. ':' parts call it. ')+(G.n[id][1]||''):usage;
     }
