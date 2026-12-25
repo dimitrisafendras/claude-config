@@ -453,7 +453,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .uses .pt{color:var(--k)}
 .again{color:var(--dim);margin-left:1ch;white-space:nowrap;line-height:1.7}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
-.ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
+.ixg{display:grid;grid-template-columns:25ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
 .ixp{display:flex;flex-wrap:wrap;gap:.15rem .5ch;align-content:flex-start}
 .pt{font:inherit;color:var(--ink);background:none;border:1px solid transparent;border-radius:5px;padding:.05rem .8ch;cursor:pointer;white-space:nowrap}
@@ -734,7 +734,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
   })}
   bindRows('.item[data-id]','data-id');bindRows('.log[data-n]','data-n');
   var cur=null,seen=[],wires=[],f2=document.getElementById('f2'),trail=document.getElementById('trail'),gcount=document.getElementById('gcount'),NS='http://www.w3.org/2000/svg';
-  var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){GL[r.getAttribute('data-g')]=r.querySelector('b').textContent});
+  // A group label says the layer in words, so that its number is not read as a count. The index adds the count.
+  var GL={};if(ix)[].forEach.call(ix.querySelectorAll('.ixg'),function(r){var g=r.getAttribute('data-g'),b=r.querySelector('b');GL[g]=b.textContent.replace(/^(\d+) (.+)$/,'$2 · layer $1');b.textContent=GL[g]+' ('+r.querySelectorAll('.pt').length+')'});
   var GO=Object.keys(GL),reads=/^(mod|script)$/;
   function partButton(id,to){var b=add('button','pt g-'+G.n[id][0],id,to);b.type='button';b.title=G.n[id][1]||'';b.addEventListener('click',function(){pick(id,true)});return b}
   // One column: a box for each group of parts, in the order of the index. Each box has one wire to the card.
@@ -793,7 +794,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
       tag('circle',{cx:X,cy:Y[i],r:6},r);
       tag('text',{x:X+14,y:Y[i]+4},r).textContent=i;
       if(!narrow)tag('text',{'class':'d',x:X+14+NW,y:Y[i]+4},r).textContent=clip(G.n[i][1]||'',108);
-      if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-18},r).textContent=GL[g]}
+      if(g!==group){group=g;tag('text',{'class':'g',x:X-6,y:Y[i]-18},r).textContent=GL[g]+' ('+ids.filter(function(j){return G.n[j][0]===g}).length+')'}
       r.addEventListener('pointerenter',function(){light(i)});r.addEventListener('focus',function(){light(i)});
       r.addEventListener('click',function(){pick(i,true)});
       r.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(i,true)}});
