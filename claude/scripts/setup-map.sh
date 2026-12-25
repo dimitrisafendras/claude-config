@@ -412,13 +412,20 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .all:hover{border-color:var(--skill)}
 .all:focus-visible{outline:2px solid var(--skill);outline-offset:2px}
 .all[aria-pressed="true"]{border-color:var(--skill);color:var(--skill)}
-.fv.every{display:block;min-height:0;padding-top:.4rem}
-.every h4{font:inherit;font-weight:600;color:var(--k);margin:.8rem 0 .15rem}
-.row{display:grid;grid-template-columns:30ch minmax(0,1fr);gap:0 2ch;padding:.12rem 0;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
-.row>.pt{justify-self:start;font-weight:600;color:var(--k)}
-.row>div{display:flex;flex-wrap:wrap;gap:.05rem .2ch}
-.row>div .pt{color:var(--k)}
-.row .com{padding:.05rem .8ch}
+.fv.every{display:block;min-height:0;padding:0;overflow-x:auto}
+.all-g{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 2.6rem;min-width:940px;padding:.8rem .9rem 1.2rem;align-items:start}
+.all-g>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.all-col{display:flex;flex-direction:column;gap:.2rem}
+.all-col h4{font:inherit;font-weight:600;color:var(--k);margin:.7rem 0 .1rem}
+.all-col h4:first-child{margin-top:0}
+.all-g .pt{position:relative;z-index:1;display:block;width:100%;text-align:left;font-size:.86em;color:var(--ink);background:var(--panel);border-color:color-mix(in srgb,var(--k) 55%,var(--line));overflow:hidden;text-overflow:ellipsis}
+.all-g .wire{stroke-width:1;opacity:.22}
+.all-g.sel .wire{opacity:.04}
+.all-g.sel .wire.hot{opacity:1;stroke-width:1.8}
+.all-g.sel .pt{opacity:.3}
+.all-g.sel .pt.near,.all-g.sel .pt.me{opacity:1}
+.all-g.sel .pt.near{color:var(--k);border-color:var(--k)}
+.all-g.sel .pt.me{background:var(--k);color:var(--bg);font-weight:600}
 .ix{padding:.35rem 0 .5rem;border-bottom:1px solid var(--line)}
 .ixg{display:grid;grid-template-columns:16ch minmax(0,1fr);gap:0 2ch;padding:.08rem .9rem}
 .ixl{color:var(--k);font-weight:600;padding:.05rem 0;border-top:1px solid transparent}
@@ -458,7 +465,7 @@ ul.logs{list-style:none;margin:0;padding:.5rem 0}
 .wire{fill:none;stroke:var(--k);stroke-width:1.8;opacity:.8}
 .wire.dash{stroke-dasharray:4 4;opacity:.45}
 .tip{fill:var(--k)}
-@media (max-width:760px){.row{grid-template-columns:minmax(0,1fr)}.row>div{padding-left:2ch}.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
+@media (max-width:760px){.ixg{grid-template-columns:minmax(0,1fr);padding-block:.4rem}.fv{grid-template-columns:minmax(0,1fr);gap:1.1rem;min-height:0}.fv>svg{display:none}.fc.in{align-items:flex-start}.fv .pt{min-height:36px}}
 
 
 /* The listings: a name, then what it does as a comment. */
@@ -705,22 +712,40 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     GO.forEach(function(g){var m=ids.filter(function(i){return G.n[i][0]===g});if(m.length)box(c,cls,GL[g],g,m)});
     return c;
   }
-  // Everything: no part is chosen and no search is set. One row for each part, with the parts that it calls.
-  var every=document.getElementById('all');
+  // Everything: no part is chosen and no search is set. All parts and all calls, in five columns from left to right.
+  // The pointer or the focus on a part lights its calls. A click shows that part alone.
+  var every=document.getElementById('all'),COLS=[['routine'],['l1','l2'],['l3','l4','l5','l9','l0'],['mod'],['script']],allWires=[],allBtn={};
   function showAll(){
     if(!G||!fv)return;
     [f2,document.getElementById('f1')].forEach(function(f){if(f&&f.value){f.value='';f.dispatchEvent(new Event('input'))}});
-    cur=null;seen=[];wires=[];trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
+    cur=null;seen=[];wires=[];allWires=[];allBtn={};trail.textContent='';trail.hidden=true;fv.textContent='';fv.classList.add('every');every.setAttribute('aria-pressed','true');
     [].forEach.call(ix.querySelectorAll('.pt'),function(b){b.setAttribute('aria-pressed','false');b.classList.remove('near')});
-    GO.forEach(function(g){
-      var m=[].map.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){return b.getAttribute('data-id')});if(!m.length)return;
-      var sec=add('div','g-'+g,null,fv);add('h4','',GL[g],sec);
-      m.forEach(function(i){
-        var row=add('div','row g-'+g,null,sec);partButton(i,row);var to=add('div','',null,row);
-        var out=G.e.filter(function(x){return x[0]===i&&x[2]==='c'}).map(function(x){return x[1]});
-        if(!out.length)add('span','com','calls no part',to);
-        out.forEach(function(j){partButton(j,to)});
+    var all=add('div','all-g',null,fv),svg=document.createElementNS(NS,'svg');svg.setAttribute('aria-hidden','true');all.appendChild(svg);
+    function light(id){
+      all.classList.toggle('sel',!!id);var near={};
+      allWires.forEach(function(w){var hot=!!id&&(w.a===id||w.b===id);w.p.classList.toggle('hot',hot);if(hot){near[w.a]=1;near[w.b]=1;svg.appendChild(w.p)}});
+      Object.keys(allBtn).forEach(function(i){allBtn[i].classList.toggle('me',i===id);allBtn[i].classList.toggle('near',!!near[i])});
+    }
+    COLS.forEach(function(groups,n){
+      var col=add('div','all-col',null,all);
+      groups.forEach(function(g){
+        var m=[].map.call(ix.querySelectorAll('.ixg[data-g="'+g+'"] .pt'),function(b){return b.getAttribute('data-id')});if(!m.length)return;
+        add('h4','g-'+g,GL[g],col);
+        m.forEach(function(i){var b=partButton(i,col);allBtn[i]=b;b.setAttribute('data-col',n);
+          b.addEventListener('mouseenter',function(){light(i)});b.addEventListener('focus',function(){light(i)});
+          b.addEventListener('mouseleave',function(){light(null)});b.addEventListener('blur',function(){light(null)})});
       });
+    });
+    G.e.forEach(function(x){if(x[2]!=='c'||!allBtn[x[0]]||!allBtn[x[1]])return;
+      var p=document.createElementNS(NS,'path');p.setAttribute('class','wire g-'+G.n[x[0]][0]);svg.appendChild(p);allWires.push({a:x[0],b:x[1],p:p})});
+    drawAll();
+  }
+  function drawAll(){
+    var all=fv.querySelector('.all-g');if(!all)return;var o=all.getBoundingClientRect();
+    allWires.forEach(function(w){
+      var a=allBtn[w.a],b=allBtn[w.b],p=a.getBoundingClientRect(),q=b.getBoundingClientRect(),d=b.getAttribute('data-col')-a.getAttribute('data-col');
+      var y1=p.top-o.top+p.height/2,y2=q.top-o.top+q.height/2,x1=(d<0?p.left:p.right)-o.left,x2=(d>0?q.left:q.right)-o.left,h=(x2-x1)*.5;
+      w.p.setAttribute('d',d===0?'M'+x1+' '+y1+'C'+(x1+28)+' '+y1+' '+(x2+28)+' '+y2+' '+x2+' '+y2:'M'+x1+' '+y1+'C'+(x1+h)+' '+y1+' '+(x2-h)+' '+y2+' '+x2+' '+y2);
     });
   }
   function pick(id,go){
@@ -750,6 +775,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
   // The wires: from each group of callers to the left side of the card, and from its right side to each group that it calls.
   // The ends on the card are spread along its side, in the order of the column, so that no two wires cross.
   function draw(){
+    drawAll();
     var card=fv.querySelector('.card');if(!card)return;
     var o=fv.getBoundingClientRect(),k=card.getBoundingClientRect();
     ['in','out'].forEach(function(side){
