@@ -1,8 +1,40 @@
 # Keep the board current
 
-This is the canonical version of the board rules. Skills that touch tickets carry a short copy that points back here. The board's extra source file in `~/.claude/start-work.d/` adds what is specific to that board: the tool calls, the exact status names, the ids, and any release rule. Read it when a ticket is involved.
+This is the canonical version of the board rules, for any board (`ticket` skill, `references/board.md`). Skills that touch tickets carry a short copy that points back here. The board's extra source file in `~/.claude/start-work.d/` adds what is specific to that board: the tool calls, the exact status names, the ids, and any release rule. Read it when a ticket is involved.
 
 The board should show where each task really stands, so someone who only looks at the board knows what is happening without asking. The status says *where* the work is. A comment says *something the status can't*. The agent makes the moves that happen while it works; the dispatcher makes the ones that follow a merge or a release, one call each.
+
+## The flow on the board
+
+Work starts from a ticket and ends on it. Each step leaves its mark there:
+
+| Step | On the ticket |
+|---|---|
+| Intake | A ready ticket (`ticket` skill, `references/ticket-definition.md`). Work with no ticket gets one first, when the user asks for it or a skill of the user says so |
+| Plan | An epic gets its subtasks and dependencies |
+| Start | **in progress** |
+| Decision or blocker | A comment with the question or the decision record, and **blocked** when the work stops |
+| PR | The PR points to the ticket. **in review** |
+| Merge | **done** |
+| Verify and release | The closing record, then **released** when there is evidence |
+
+**Closing record.** One comment when the ticket reaches done: what changed, the PR, how it was verified (the result of each acceptance criterion), and what is left. A board whose source file forbids it keeps that rule.
+
+## Who writes
+
+One ticket has one writer at a time: the agent that holds its claim.
+
+| Agent | On the ticket |
+|---|---|
+| Coordinator | Creates epics and subtasks. Moves the states that follow a merge or a release |
+| Lane agent (holds the claim) | **in progress**, **blocked**, decision comments. In a lane loop, every later step to the close |
+| Sub-agent | Writes nothing. It reports to its lane agent: what it did, each criterion met or not, and each difference from the ticket |
+| Reviewer | Writes nothing. It reports to the agent that started it |
+| Loop with no person | The same rules. A question becomes a decision record and a comment |
+
+A source file that lets only the coordinator write wins. Read the ticket again after a write: a tool can report success and change nothing. Never write on the ticket of another person.
+
+## States
 
 **Status, in order.** Statuses differ between boards: read the exact names once (the source file says how) and pass them in the agent's prompt.
 

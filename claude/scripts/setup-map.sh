@@ -613,7 +613,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 
 <section id="picture">
 <div class="head"><h2>The whole setup</h2><span class="n">@@N_EDGES@@ calls</span></div>
-<p class="sub">Read from top to bottom. A schedule or you start a piece of work. Each box lists its parts, and under it the boxes that it calls, with the number of calls. Select a name to see what it is.</p>
+<p class="sub">Work starts from a ticket on a board and ends on it. A schedule or you start it. Read from top to bottom. Each box lists its parts, and under it the boxes that it calls, with the number of calls. Select a name to see what it is.</p>
 @@PICTURE@@
 </section>
 

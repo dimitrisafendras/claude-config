@@ -26,6 +26,7 @@ Review: an independent reviewer will check your work, so list every claim precis
 Scratch files: all agents of a session share one scratchpad folder. Put the ticket or the sub-branch in each
   file name (`<sub>-pr-body.md`, not `pr-body.md`), so no agent overwrites the file of another.
 Local infra: don't start Docker, containers or local clusters. Rely on CI and mark local-only checks unverified.
+Ticket writer: <lane agent only; a sub-agent writes nothing on the board and reports to you>.
 Ticket: <ticket id> — statuses <exact list>. Move it to in progress when you start, or to blocked with a
   comment if you stop on a real problem. The dispatcher makes every other move. Don't comment on routine
   progress. In your report, flag any divergence from the ticket's scope or described implementation, so the
