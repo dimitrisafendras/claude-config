@@ -305,6 +305,10 @@ for q in sorted(glob.glob(CORE + '/claude/agents/*.md')):
 details_json = json.dumps(details, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 
 skills_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % group_of(n), 1) for n, d, c in skills)
+# The tools are the skills of layer 5 of layers.conf: one exact job that all layers can use.
+tools = [x for x in skills if layer_of.get(x[0]) == 5]
+N_TOOLS = len(tools)
+tools_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-l5', 1) for n, d, c in tools)
 
 # ---- the footer facts come from the settings of the repo, when they are there ----
 foot = []
@@ -550,6 +554,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <p class="lede">Everything in the Claude Code config of this computer, and the <b>@@N_FLOWS@@ flows</b> that tie the parts together. Each section is a command and its output. The same color marks a kind of part in every section.</p>
 <div class="stats">
 <div class="stat"><b>@@N_SKILLS@@</b><span>skills</span></div>
+<div class="stat"><b>@@N_TOOLS@@</b><span>tools</span></div>
 <div class="stat"><b>@@N_MODS@@</b><span>mods</span></div>
 <div class="stat"><b>@@N_ROUT@@</b><span>routines</span></div>
 <div class="stat"><b>@@N_EXTRA@@</b><span>scripts and agents</span></div>
@@ -557,7 +562,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="stat"><b>@@N_RULES@@</b><span>safeguards</span></div>
 </div>
 </header>
-<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
+<nav aria-label="Sections"><a href="#fit">tree</a><a href="#kinds">kinds</a><a href="#flows">flows</a><a href="#routines">log</a><a href="#graph-s">graph</a><a href="#tools">tools</a><a href="#skills">skills</a><a href="#mods">mods</a><a href="#scripts">scripts</a><a href="#rules">guards</a></nav>
 
 <section id="fit">
 <div class="head"><h2>How it fits</h2></div>
@@ -608,6 +613,15 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <div class="fv" id="fv" aria-live="polite"><p class="com">This view needs JavaScript.</p></div>
 </div>
 <script type="application/json" id="gdata">@@GDATA@@</script>
+</section>
+
+<section id="tools">
+<div class="head"><h2>Tools</h2><span class="n">@@N_TOOLS@@ tools</span></div>
+<p class="sub">Skills that do one exact job, such as a browser or a phone simulator. You type them, and other skills can call them.</p>
+<div class="term"><div class="cmd"><b>$</b>grep -w 5 ~/.claude/layers.conf</div>
+<ul class="rows grid k-skill">
+@@TOOLS@@
+</ul></div>
 </section>
 
 <section id="skills">
@@ -875,7 +889,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 import datetime
 for k, v in (('N_SKILLS', N_SKILLS), ('N_MODS', N_MODS), ('N_ROUT', N_ROUT), ('N_EXTRA', N_EXTRA), ('N_RULES', len(rules)), ('N_FLOWS', len(flows)),
              ('DATE', datetime.date.today().isoformat()), ('TREE', tree_html), ('INDEX', index_html), ('GDATA', graph_data), ('DDATA', details_json), ('N_EDGES', N_EDGES), ('GNAMES', group_names), ('FLOWS', flows_html), ('CRON', cron_html),
-             ('SKILLS', skills_html), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
+             ('SKILLS', skills_html), ('TOOLS', tools_html), ('N_TOOLS', N_TOOLS), ('MODS', mods_html), ('EXTRAS', extras_html), ('RULES', rules_html), ('FOOTER', footer_html)):
     page = page.replace('@@%s@@' % k, str(v))
 open(OUT, 'w', encoding='utf-8').write(page)
 PY_END
