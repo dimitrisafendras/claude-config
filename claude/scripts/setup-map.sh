@@ -304,7 +304,16 @@ for q in sorted(glob.glob(CORE + '/claude/agents/*.md')):
     put(n, text=f.get('description', ''), rows=[[lab, f[key]] for lab, key in (('Model', 'model'), ('Tools', 'tools')) if f.get(key)], path=rel(q))
 details_json = json.dumps(details, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 
-skills_html = "\n".join(item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % group_of(n), 1) for n, d, c in skills)
+# The skills, in the groups of the graph: one heading for each layer, with its count.
+rows_html = []
+for lay, name, what in LAYERS + [(None, 'no layer', 'in no layer of layers.conf')]:
+    members = [x for x in skills if layer_of.get(x[0]) == lay]
+    if not members: continue
+    g = 'l%d' % (lay or 0)
+    label = name if lay is None else '%s · layer %d' % (name, lay)
+    rows_html.append('<li class="sg g-%s"><b>%s (%d)</b><span class="com">%s</span></li>' % (g, e(label), len(members), e(what)))
+    rows_html += [item(n, d, 's', '', c).replace('<li class="item', '<li class="item g-%s' % g, 1) for n, d, c in members]
+skills_html = "\n".join(rows_html)
 # The tools are the skills of layer 5 of layers.conf: one exact job that all layers can use.
 tools = [x for x in skills if layer_of.get(x[0]) == 5]
 N_TOOLS = len(tools)
@@ -530,6 +539,9 @@ ul.rows{list-style:none;margin:0;padding:.4rem 0}
 .ds{color:var(--dim)}
 .ds::before{content:"# ";opacity:.6}
 .none{color:var(--dim);margin:0;padding:.4rem .9rem}
+.sg{display:flex;flex-wrap:wrap;gap:0 2ch;padding:.8rem .9rem .2rem;color:var(--k)}
+.sg:first-child{padding-top:.3rem}
+.sg[hidden]{display:none}
 @media (max-width:620px){.item{grid-template-columns:minmax(0,1fr);padding-block:.35rem}}
 /* A listing comes in line by line when it scrolls into view. With no script, each line is there from the start. */
 .grid.in .item,.grid.in .log{animation:rise .4s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--i)*28ms)}
@@ -673,6 +685,8 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
     var q=f.value.trim().toLowerCase(),n=0;
     document.querySelectorAll('ul.grid .item').forEach(function(el){var off=q!==''&&(el.getAttribute('data-k')||'').indexOf(q)<0;el.hidden=off;if(!off)n++});
     if(none)none.hidden=n>0;
+    // A group heading with no line under it goes too.
+    document.querySelectorAll('.sg').forEach(function(h){var x=h.nextElementSibling,any=false;while(x&&!x.classList.contains('sg')){if(!x.hidden)any=true;x=x.nextElementSibling}h.hidden=!any});
   });
   // The log on the real clock: each line is past, next (with the time left), later, or not today.
   var runs=[].slice.call(document.querySelectorAll('.log')),nr=document.getElementById('nextrun'),clock=document.getElementById('clock');
