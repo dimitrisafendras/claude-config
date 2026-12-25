@@ -28,7 +28,7 @@ A ticket goes from the board to a merged pull request with no person in it. That
 
 ## Update
 
-The flow on the board, who writes, and what goes on the ticket are in the `paralel` skill, `references/keep-the-board-current.md`. Follow it. One owner writes: the agent that holds the claim.
+The flow on the board, who writes, and what goes on the ticket are in the `paralel` skill, `../paralel/references/keep-the-board-current.md`. Follow it. One owner writes: the agent that holds the claim.
 
 ## Limits
 

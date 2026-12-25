@@ -15,3 +15,7 @@ Read this at the start of a run. "This folder" is the folder of the `start-work`
 ## Unassigned board
 
 On a personal board the tickets often have no assignee, so the plan has zero dispatchable rows. When the plan has zero dispatchable rows and the board has unassigned open tickets, ask the user one time: "Is this board yours? Assign its N unassigned open tickets to you?" On yes, assign them to the user in one bulk call of the board tool (for example a bulk task update that adds an assignee), then classify again and continue. On no, report the plan as empty. In a run with no person, write a decision record that waits for the user (`needs-you`) and assign nothing. Never assign a ticket that has another person on it.
+
+## Ready tickets
+
+A ticket with no acceptance criteria, or with two readings, goes to "needs you": say what is missing, and offer the text with `/ticket check <id>`. What a source file gives, for any board, is in the `ticket` skill (`../ticket/references/board.md`).
