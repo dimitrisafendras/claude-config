@@ -31,6 +31,8 @@ What exists now. Links to the files, the tickets, the design and the decisions.
 ## Test plan
 1. Where to run it (local, staging), the steps, and the result of each step.
 
+Local test: needed | not needed (needed when a criterion needs a screen, a device, a sign-in or a local service)
+
 ## Out of scope
 What this ticket does not change.
 ```
