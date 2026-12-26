@@ -27,7 +27,7 @@ The user runs `/send-to-project` in a session in the repository. Cloud threads g
 - A question that permits two results: write it in the pull request and stop.
 ```
 
-Also upload `claude/cloud/project-context.md` of the setup repository as context in the project, and name it in the instructions: it carries the rules that the skills and mods hold on this computer. A change to it: upload it again in each project.
+Also upload `claude/cloud/project-context.md` of the setup repository as context in the project, and name it in the instructions: it carries the rules that the skills and mods hold on this computer. A change to it, or to the instructions: `claude/cloud/sync.md` says how it gets into each project.
 
 ## 3. Pickup
 
