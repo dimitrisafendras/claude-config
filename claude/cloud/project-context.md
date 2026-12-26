@@ -94,6 +94,16 @@ The pull request carries the work between the cloud and the developer computer. 
 - **Work that the computer hands to the cloud:** a draft with the line `Cloud: continue`, and a comment that says what is left. At the start of a run, take it as your own ticket: claim the ticket, finish the work, and remove the line.
 - After a pass, either side merges when CI is green on the passed head: the session on the computer at once, else the next run of the project. A draft with `Local test: passed <sha>` of the head is marked ready and merged.
 
+## Heartbeat of the developer computer
+
+Each project has this, a new project too. While drafts with `Local test: pending` are open, keep an hourly scheduled task "Mac heartbeat: resume local tests" on. Make it when the first such draft opens.
+
+- Each beat: is the developer computer online? Online and the test thread stopped: have it continued from its last checklist. Never start a second test thread.
+- Silent when there is nothing to do.
+- Turn it off when no pending draft is left, when only the user can unblock the tests, or after 3 resumes with no new result. Turn it on again when a new draft waits.
+- No computer is linked to the project: say so one time and turn the task off. The computer still tests the drafts with its own routine.
+- A resume gives no approval: not for a push, a merge or a deletion.
+
 ## Agents and cost
 
 - Use the smallest model that does the job, never Haiku, and Fable only when the user asks for it. Start no agent for a step of one or two tool calls.
