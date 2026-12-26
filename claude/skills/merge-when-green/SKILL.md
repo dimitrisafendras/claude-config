@@ -53,8 +53,8 @@ When every PR is merged, pull and install in the main checkout (the folder in `~
 
 - `git -C <main> status --porcelain` must be empty. If not, stop and say which files.
 - If it is on another branch, run `git -C <main> switch main`.
-- If a merged PR is in the profile repo (the folder in `~/.claude/claude-config.profile`), run `git -C <profile> switch main` and `pull --ff-only` there too.
-- Run `git -C <main> pull --ff-only`, then `./install.sh`, then `./install.sh --mods`, then `./install.sh --check` in `<main>`.
+- If a merged PR is in the profile repo (the folder in `~/.claude/claude-config.profile`), run `git -C <profile> switch main` and `bash ~/.claude/setup-pull.sh <profile>` there too.
+- Run `bash ~/.claude/setup-pull.sh <main>`, then `./install.sh`, then `./install.sh --mods`, then `./install.sh --check` in `<main>`. A `held` line: stop, do not install, and show the commits to the user.
 - Run `bash ~/.claude/cloud-sync.sh status`. Exit 1: a cloud project is behind; follow `claude/cloud/sync.md` of the main checkout.
 - Report each PR (merged, waiting, or stopped and why), then: installed with no drift, or the drift lines. If mods changed, say: run `/reload-plugins`.
 
