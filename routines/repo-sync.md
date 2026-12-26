@@ -1,6 +1,6 @@
 ---
 name: repo-sync
-description: Daily. Brings the Claude setup of this computer in line with the repo - pulls main (and the profile repo), then installs the settings, links and mods when something changed. The repo wins. Then uploads changed rules to the cloud projects. Changes nothing in the repo.
+description: Daily. Brings the Claude setup of this computer in line with the repo - pulls main (and the profile repo), then installs the settings, links and mods when something changed. The repo wins. Then pastes changed instructions into the cloud projects. Changes nothing in the repo.
 schedule: "0 19 * * *"   # 19:00 every day, local time
 skills: []
 ---
@@ -26,7 +26,7 @@ Steps:
    - A commit changed: also run `./install.sh --mods`.
    - Then run `./install.sh --check` again. If it still says drift, write the lines in the report, and do not try again. A line "plugin on locally, not in repo settings" or "permission not in local settings" can stay: the install removes no plugin.
 5. Read the desktop app preferences with `mcp__ccd_settings__get_settings` when the tool exists (ToolSearch). Compare them with `settings` in `claude/desktop-settings.json`, and list the differences in the report.
-Then run `bash ~/.claude/cloud-sync.sh status`. Exit 1: follow `claude/cloud/sync.md` of the main checkout. This is the only step that writes outside this computer: it writes the instructions and context files of your own cloud projects, nothing else. An item that you cannot upload goes into the report.
+Then run `bash ~/.claude/cloud-sync.sh status`. Exit 1: follow `claude/cloud/sync.md` of the main checkout. This is the only step that writes outside this computer: it writes the instructions and repository list of your own cloud projects, nothing else. An item that you cannot upload goes into the report.
 6. Write the report to `~/.claude/routines/reports/repo-sync-<YYYY-MM-DD>.md`: "in sync" or what changed (the old and the new commit of each checkout, each local value that was replaced, the backup file), the drift that stays, and the desktop differences. New mods and settings work in sessions that start after the run.
 7. Run `bash ~/.claude/autonomy.sh stamp repo-sync`.
 

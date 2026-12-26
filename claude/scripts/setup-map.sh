@@ -643,7 +643,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <p class="sub">The board joins the two sides. A ticket is taken on the board before the first edit, so two sides cannot work on the same ticket.</p>
 <div class="term"><div class="cmd"><b>$</b>cat WHERE.md</div><div class="tablewrap"><table><thead><tr><th></th><th>this computer</th><th>cloud</th></tr></thead><tbody>
 <tr><td class="kind">What runs</td><td>Sessions, agents, skills, mods, scripts and routines.</td><td>Threads of a Claude Code Project, and its schedule.</td></tr>
-<tr><td class="kind">Gets from this setup</td><td>All of <code>~/.claude</code>.</td><td>Nothing. A thread gets the project instructions and the <code>CLAUDE.md</code>, skills, agents and commands of the repo. Not its hooks or MCP servers.</td></tr>
+<tr><td class="kind">Gets from this setup</td><td>All of <code>~/.claude</code>.</td><td>The shared rules, from <code>.claude/rules/</code> of the setup repo and the profile repo, which are in the repository list of each project. Also the <code>CLAUDE.md</code> and skills of the work repo. No hooks or mods.</td></tr>
 <tr><td class="kind">Writes code</td><td>Yes.</td><td>Yes, as a pull request. It is a draft when the ticket needs a test here.</td></tr>
 <tr><td class="kind">Tests</td><td>CI, the local app, Chrome and the simulators.</td><td>CI only. This computer proves a ticket that needs a screen, a device or a sign-in.</td></tr>
 <tr><td class="kind">Merges</td><td>Yes, with <code>merge-when-green</code>.</td><td>On green CI, when no test here is needed and the merge is not a production release.</td></tr>
