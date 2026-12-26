@@ -27,6 +27,8 @@ The user runs `/send-to-project` in a session in the repository. Cloud threads g
 - A question that permits two results: write it in the pull request and stop.
 ```
 
+Also upload `claude/cloud/project-context.md` of the setup repository as context in the project, and name it in the instructions: it carries the rules that the skills and mods hold on this computer. A change to it: upload it again in each project.
+
 ## 3. Pickup
 
 Only the drafts. A pull request with `Local test: not needed` follows the normal merge rule, so a thread that could not merge it is covered. `board-watch`, or the user, finds the drafts: `gh pr list --author @me --draft --search '"Local test: pending" in:body'`. Take one only when its CI is green.
