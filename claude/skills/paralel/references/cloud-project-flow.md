@@ -29,7 +29,7 @@ The user runs `/send-to-project` in a session in the repository. Cloud threads g
 
 A new project needs no more for the heartbeat: the context file tells it to make the hourly task "Mac heartbeat: resume local tests" when its first draft waits.
 
-Also upload `claude/cloud/project-context.md` of the setup repository as context in the project, and name it in the instructions: it carries the rules that the skills and mods hold on this computer. A change to it, or to the instructions: `claude/cloud/sync.md` says how it gets into each project.
+Also add the setup repository (and the profile repository, when there is one) to the repository list of the project: Project settings, Environment. Each new thread then loads `.claude/rules/` of the setup repository, which carries the rules that the skills and mods hold on this computer. The typed instructions of the project only name the files to read; `claude/cloud/sync.md` says how a change in them gets into the project.
 
 ## 3. Pickup
 

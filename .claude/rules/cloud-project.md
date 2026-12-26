@@ -1,10 +1,12 @@
 # Shared rules for every cloud project
 
-A cloud thread gets no `~/.claude` of the developer computer: no skills, mods, scripts or hooks. These rules stand in for them. Upload this file as context in each project. The project instructions say which tickets to take; where they are more specific, they win. The repository's `CLAUDE.md`, `AGENTS.md` and protection rules always apply.
+These rules are for a thread or a run of a Claude Project. On a computer that has `~/.claude/claude-config.repo`, ignore this file: the setup is installed there.
+
+A cloud thread gets no `~/.claude` of the developer computer: no skills, mods, scripts or hooks. These rules stand in for them. A project that has this repository in its repository list loads this file in each new thread. The rules of the project say which tickets to take; where they are more specific, they win. The repository's `CLAUDE.md`, `AGENTS.md` and protection rules always apply.
 
 "The user" is the owner of the project.
 
-This file is a copy of rules of the setup repository. Where each part comes from: `claude/CLAUDE.md` ("Stop or decide"), and the skills `ticket`, `paralel` (board, review, cloud flow) and `merge-when-green`. A change there needs a change here, and a new upload in each project.
+This file is a copy of rules of the setup repository. Where each part comes from: `claude/CLAUDE.md` ("Stop or decide"), and the skills `ticket`, `paralel` (board, review, cloud flow) and `merge-when-green`. A change there needs a change here.
 
 ## Decide or stop
 
