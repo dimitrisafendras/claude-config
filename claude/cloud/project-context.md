@@ -85,6 +85,15 @@ The test plan of the ticket says `Local test: needed` or `Local test: not needed
 
 Needed: keep the pull request a draft with the line `Local test: pending`. A pass reads `Local test: passed <sha>`, a failure `Local test: failed <sha>`. A new commit after a pass voids the pass.
 
+## Handoff with the developer computer
+
+The pull request carries the work between the cloud and the developer computer. No thread and no session needs a message.
+
+- **To the computer:** a draft with `Local test: pending`. Write in a comment the steps to test and what each step must show.
+- **Back after a failure:** the body says `Local test: failed <sha>`, and a comment gives the failures. At the start of a run, fix them on the same branch, then set the line back to `Local test: pending`.
+- **Work that the computer hands to the cloud:** a draft with the line `Cloud: continue`, and a comment that says what is left. At the start of a run, take it as your own ticket: claim the ticket, finish the work, and remove the line.
+- A pass is handled on the computer: it marks the pull request ready and merges it.
+
 ## Agents and cost
 
 - Use the smallest model that does the job, never Haiku, and Fable only when the user asks for it. Start no agent for a step of one or two tool calls.

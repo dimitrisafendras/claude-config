@@ -31,7 +31,7 @@ Also upload `claude/cloud/project-context.md` of the setup repository as context
 
 ## 3. Pickup
 
-Only the drafts. A pull request with `Local test: not needed` follows the normal merge rule, so a thread that could not merge it is covered. `board-watch`, or the user, finds the drafts: `gh pr list --author @me --draft --search '"Local test: pending" in:body'`. Take one only when its CI is green.
+Only the drafts. A pull request with `Local test: not needed` follows the normal merge rule, so a thread that could not merge it is covered. `board-watch`, or the user ("test the drafts"), finds them: `bash ~/.claude/handoff.sh` names each pending draft with green checks, in all repositories. Claim the ticket first, so that a second computer or a scheduled task of the project does not test it too. No clone of the repository: clone it first.
 
 ## 4. Test here
 
@@ -42,5 +42,9 @@ Only the drafts. A pull request with `Local test: not needed` follows the normal
 ## 5. Result
 
 - **Pass:** the head is still the tested SHA. Change the line to `Local test: passed <sha>` and mark the pull request ready. The normal merge rule applies. In a repository where a merge is a production release, the merge is manual ("Stop or decide").
-- **Fail:** keep the draft. Change the line to `Local test: failed <sha>`. Send the failures to the thread: the user posts them in the project, or a new `/send-to-project` names the pull request.
+- **Fail:** keep the draft. Change the line to `Local test: failed <sha>` and comment the failures. The next run of the project reads them and fixes them.
 - **New commits after a pass:** the pass is void. Test again.
+
+## 6. From this computer to the cloud
+
+A change that this computer does not finish goes to the cloud on its pull request: push the branch, open a draft, put `Cloud: continue` alone in the body, and comment what is left and how to prove it. The next run of the project takes it. New work needs no handoff: a ready ticket on the board is enough.
