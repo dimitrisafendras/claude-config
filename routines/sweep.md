@@ -10,6 +10,8 @@ You run alone at noon. Nobody watches. Get the user's open PRs to green. The mer
 Hard rules:
 - Limits: at most 80 tool calls and 45 minutes. At a limit, stop, write the report with what you have, and say which limit stopped you. Never go on past a limit to finish.
 - Only the user's own PRs (`--author @me`). Never push to another person's branch.
+- A PR whose head branch starts with `claude/` comes from a cloud thread, which fixes and merges it: list it, do not touch it.
+- Give each `gh` search or list a time limit of 120 seconds (the `timeout` of the Bash call). One that hangs: use a smaller query and go on.
 - Follow the `pr-sweep` skill rules, with fixes on: update a PR that is behind its base, repair a conflict, repair red CI. Read the repo's `CLAUDE.md` and `AGENTS.md` first; they win.
 - At most 40 automatic fix tries per PR, counted across runs (the PR's comments or the reports in `~/.claude/routines/reports/` show the earlier tries). After failed try 40, stop on that PR, mark it needs-you and write a decision record.
 - Update a branch with a merge commit. Rebase (with `--force-with-lease`) only on the user's own PR branch, and only when the repo's rules ask for a rebase. Never force-push in other cases.
