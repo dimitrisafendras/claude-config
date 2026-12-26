@@ -10,7 +10,7 @@ You run alone on a schedule. Nobody watches. One way only: the repo goes to this
 Hard rules:
 - Limits: at most 60 tool calls and 30 minutes. At a limit, stop, write the report with what you have, and say which limit stopped you.
 - The main checkout is the folder in `~/.claude/claude-config.repo`. The profile is the line in `~/.claude/claude-config.profile`: a path is a folder that can be in a git repo of its own; a name is a folder of the main checkout and needs no pull.
-- In a checkout, only `git fetch` and `git pull --ff-only`. Never commit, push, reset, stash, switch branches or force. Never open a pull request.
+- In a checkout, only `bash ~/.claude/setup-pull.sh <checkout>`, never `git pull`. Never commit, push, reset, stash, switch branches or force. Never open a pull request.
 - Change the setup only with `./install.sh`. Never write `~/.claude/settings.json` by hand.
 - Never change a setting of the desktop app: a person must approve each one. Only report a difference.
 - Do not put the value of a secret in the report. Name the key only.
@@ -19,7 +19,7 @@ Hard rules:
 Steps:
 1. Run `bash ~/.claude/autonomy.sh check`. Exit 1 means the kill switch is on: stop and say nothing. Any other failure (exit 127, "No such file") means a script is not installed: this is not the kill switch, so go to "If a script is not found" below.
 2. For the main checkout, and for the profile when its path is in another git repo: read `git status --porcelain` and `git branch --show-current`. If a checkout is not clean or not on `main`, do not pull it and do not install. Write the branch and the changed files in the report, then go to step 6.
-3. Note the commit of each checkout. Run `git pull --ff-only` in each. A pull that fails: change nothing, write the error in the report, then go to step 6.
+3. Note the commit of each checkout. Run `bash ~/.claude/setup-pull.sh <checkout>` for each. Exit 1 or 2: change nothing, do not install, write its lines in the report, then go to step 6. A `held` line is a commit that did not come from a pull request of this computer: never pull it by hand in this run.
 4. In the main checkout, run `./install.sh --check`. Keep its output for the report: a line `setting <key>: repo <a>, local <b>` gives the local value that the install replaces.
    - No commit changed and the check says "no drift": the computer is in sync. Go to step 6.
    - Else copy `~/.claude/settings.json` to `~/.claude/backups/settings-<YYYY-MM-DD>.json` (make the folder when it is missing), then run `./install.sh`. The repo values win. Local permissions stay.
