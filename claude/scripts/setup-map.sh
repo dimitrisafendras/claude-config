@@ -25,11 +25,11 @@ e = html.escape
 OUT = os.environ['SM_OUT']
 
 flows = [
- ("From the board",[("tag ready","you, on the ticket"),("cloud project","one thread for each ticket, a draft PR"),("local test","only if the ticket needs it"),("merge","on green CI"),("done","the result and the evidence on the ticket"),("answer:","you reply to a question on the ticket")]),
+ ("From the board",[("tag ready","you, on the ticket"),("cloud project","one thread for each ticket, one PR"),("local test","only if the ticket needs it"),("merge","on green CI"),("done","the result and the evidence on the ticket"),("answer:","you reply to a question on the ticket")]),
  ("Start the day",[("07:30","morning-prep loop"),("config sync","pull + install when clean"),("inbox + plan","tickets, ranked"),("/paralel","starts the free tickets")]),
  ("Do the work",[("claim","one owner for each ticket, in all sessions"),("lane","one session for each ticket"),("agents","sub-branches, a reviewer each"),("ci-watch","fix red CI, up to 40 tries"),("merge","on green, by one rule"),("needs you","a decision record, never a wait")]),
  ("After the merge",[("deploy watch","the run of the merge commit"),("verify","staging, with evidence"),("ticket-closer","close the ticket"),("cleanup","worktree and branch, at once")]),
- ("Keep it clean",[("12:00","sweep: repair stale PRs"),("03:00","config-loop: pull, install, audit"),("02:30","nightly-cleanup"),("19:00","repo-sync: the repo to this computer"),("Monday","audit and releases digest")]),
+ ("Keep it clean",[("12:00","sweep: repair stale PRs"),("Thu 03:00","config-loop: pull, install, audit"),("02:30","nightly-cleanup"),("19:00","repo-sync: the repo to this computer"),("Monday","audit and releases digest")]),
  ("Change the setup",[("edit","main checkout, dev branch"),("/reload-plugins","look, repeat"),("one PR","CI must pass"),("merge on green","auto-merge"),("pull + install","install.sh --mods")]),
  ("Run it by hand",[("/autonomy status","loops, last run, kill switch"),("/autonomy run <loop>","one loop, now"),("/autonomy run lane <ticket>","one ticket, now"),("/start-work <project>","one board, now: its tickets and its dispatcher"),("/autonomy off","the kill switch")]),
 ]
@@ -82,7 +82,7 @@ def cron_words(c):
     parts = c.split()
     if len(parts) != 5: return c
     mi, h, dom, mon, dow = parts
-    days = {'*': 'daily', '1-5': 'Mon–Fri', '1': 'Monday'}.get(dow, 'on days ' + dow)
+    days = {'*': 'daily', '1-5': 'Mon–Fri', '1': 'Monday', '2': 'Tuesday', '3': 'Wednesday', '4': 'Thursday', '5': 'Friday', '6': 'Saturday', '0': 'Sunday'}.get(dow, 'on days ' + dow)
     times = ' and '.join('%s:%s' % (x.zfill(2), mi.zfill(2)) for x in h.split(','))
     return '%s %s' % (times, days)
 def crons_of(raw):
@@ -94,7 +94,10 @@ for p in sorted(glob.glob(CORE + '/routines/*.md')):
     f = front(p)
     crons = crons_of(f.get('schedule', ''))
     mins = [int(x) * 60 + int(c.split()[0]) for c in crons for x in c.split()[1].split(',') if x.isdigit() and c.split()[0].isdigit()]
-    routines.append((min(mins) if mins else 9999, crons, f.get('name', os.path.basename(p)[:-3]), first_sentence(f.get('description', ''), 130)))
+    what = first_sentence(f.get('description', ''), 130)
+    if os.path.basename(p).startswith('project-'):
+        what = 'Template, one task for each project. ' + what
+    routines.append((min(mins) if mins else 9999, crons, f.get('name', os.path.basename(p)[:-3]), what))
 routines.sort()
 extras = []
 for p in sorted(glob.glob(CORE + '/claude/scripts/*.sh')):
@@ -119,16 +122,25 @@ extras_html = "\n".join(item(n,d,'x') for n,d in extras)
 rules_html = "\n".join('<li class="item"><span class="nm">%s</span><span class="ds">%s</span></li>' % (e(a.replace(' ', '_')), e(b)) for a,b in rules)
 
 # ---- how it fits: the folder as a tree ----
-tree_rows = [('skills/', N_SKILLS, 'k-skill', 'text files of steps, typed as a slash command'),
-             ('mods/', N_MODS, 'k-mod', 'code inside the app: panes, themes, hooks'),
-             ('routines/', N_ROUT, 'k-routine', 'prompts on a schedule, nobody watches'),
-             ('*.sh  agents/', N_EXTRA, 'k-script', 'exact jobs: memory, merge, ticket claims')]
-tree = ['<span class="dir">~/.claude</span>']
-for nm, cnt, k, what in tree_rows:
-    tree.append('├── <b class="kc %s">%s</b>%s<span class="num">%3d</span>   <span class="com"># %s</span>' % (k, e(nm), ' ' * (16 - len(nm)), cnt, e(what)))
-tree.append('├── settings.json  profile.md   <span class="com"># the rules that all parts follow</span>')
-tree.append('└── claims/  autonomy.off                          <span class="com"># one owner for a ticket, and the kill switch</span>')
+# Only what is really in ~/.claude. Mods are not a folder there: they install as plugins.
+N_SCRIPTS = len(glob.glob(CORE + '/claude/scripts/*.sh'))
+N_AGENTS = len(glob.glob(CORE + '/claude/agents/*.md'))
+def row(branch, label, css, count, what):
+    name = '<b class="kc %s">%s</b>' % (css, e(label)) if css else e(label)
+    num = '<span class="num">%3d</span>' % count if count is not None else '   '
+    return '%s %s%s%s   <span class="com"># %s</span>' % (branch, name, ' ' * (16 - len(label)), num, e(what))
+tree = ['<span class="dir">~/.claude</span>',
+        row('├──', 'CLAUDE.md', '', None, 'the rules that all parts follow'),
+        row('├──', 'settings.json', '', None, 'permissions, plugins, model'),
+        row('├──', 'skills/', 'k-skill', N_SKILLS, 'text files of steps, typed as a slash command'),
+        row('├──', 'routines/', 'k-routine', N_ROUT, 'prompts on a schedule, nobody watches'),
+        row('├──', '*.sh', 'k-script', N_SCRIPTS, 'exact jobs: memory, merge, ticket claims'),
+        row('├──', 'agents/', 'k-script', N_AGENTS, 'a session with one job, for reviews'),
+        row('├──', 'plugins/', 'k-mod', N_MODS, 'mods: code inside the app (panes, themes, hooks)'),
+        row('├──', 'output-styles/', '', None, 'the format of each answer'),
+        row('└──', 'claims/', '', None, 'one owner for a ticket')]
 tree.append('')
+tree.append('<span class="com"># A profile adds profile.md and its own skills. autonomy.off is there only while the kill switch is on.</span>')
 tree.append('<span class="com"># Claude Code reads this folder in the desktop app, the terminal CLI, the scheduled runs and the lane sessions.</span>')
 tree_html = "\n".join(tree)
 
@@ -620,7 +632,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 
 <section id="fit">
 <div class="head"><h2>How it fits</h2></div>
-<p class="sub">Four kinds of part sit in one folder. Parts marked <code>[company]</code> know one product. All others work in any project.</p>
+<p class="sub">The setup installs into one folder. The number is the count of each kind of part.</p>
 <div class="term"><div class="cmd"><b>$</b>tree -L 1 ~/.claude</div><div class="scroll"><pre class="out">@@TREE@@</pre></div></div>
 </section>
 
@@ -646,7 +658,7 @@ footer{margin-top:3.4rem;color:var(--dim);font-family:var(--mono);font-size:.76r
 <tr><td class="kind">Gets from this setup</td><td>All of <code>~/.claude</code>.</td><td>The shared rules, from <code>.claude/rules/</code> of the setup repo and the profile repo, which are in the repository list of each project. Also the <code>CLAUDE.md</code> and skills of the work repo. No hooks or mods.</td></tr>
 <tr><td class="kind">Writes code</td><td>Yes.</td><td>Yes, as a pull request. It is a draft when the ticket needs a test here.</td></tr>
 <tr><td class="kind">Tests</td><td>CI, the local app, Chrome and the simulators.</td><td>CI only. This computer proves a ticket that needs a screen, a device or a sign-in.</td></tr>
-<tr><td class="kind">Merges</td><td>Yes, with <code>merge-when-green</code>.</td><td>On green CI, when no test here is needed and the merge is not a production release.</td></tr>
+<tr><td class="kind">Merges</td><td>Yes, with <code>merge-when-green</code>.</td><td>On green CI, when no test here is needed or the test here passed. Never a production release.</td></tr>
 <tr><td class="kind">Takes a ticket</td><td>A claim on the board, and <code>claims.sh</code> on the computer.</td><td>A claim on the board.</td></tr>
 <tr><td class="kind">Needs this computer</td><td>Yes, it must be on.</td><td>No.</td></tr>
 <tr><td class="kind">More accounts</td><td>Each computer installs the setup repo.</td><td>Each account makes its own project. A project cannot be shared.</td></tr>
