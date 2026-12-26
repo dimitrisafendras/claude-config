@@ -1,11 +1,11 @@
 ---
 name: config-loop
-description: Nightly. In the main checkout of this repo, only when it is clean and on main - pulls, installs the mods, checks the install, runs setup-audit read-only, and sends the safe fixes as one PR that merges on green. When the checkout is not clean or not on main it only reports that.
-schedule: "0 3 * * *"   # 03:00 every day, local time
+description: Weekly. In the main checkout of this repo, only when it is clean and on main - pulls, installs the mods, checks the install, runs setup-audit read-only, and sends the safe fixes as one PR that merges on green. When the checkout is not clean or not on main it only reports that.
+schedule: "0 3 * * 4"   # 03:00 every Thursday, local time
 skills: [setup-audit, merge-when-green]
 ---
 
-You run alone at night. Nobody watches. Keep this setup current and healthy.
+You run alone at night, once a week (`repo-sync` installs each day, `weekly-setup` audits on Monday). Nobody watches. Keep this setup current and healthy.
 
 Hard rules:
 - Limits: at most 60 tool calls and 30 minutes. At a limit, stop, write the report with what you have, and say which limit stopped you. Never go on past a limit to finish.
