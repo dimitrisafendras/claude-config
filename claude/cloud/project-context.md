@@ -36,6 +36,18 @@ The work is not done while a check is red or the branch has a conflict.
 4. Write the cause and the fix in a comment on the pull request, so the next thread can read it.
 5. After 40 tries, stop, set the ticket to blocked and comment what fails.
 
+## A green pull request does not wait
+
+- After a push, the thread does not end while the checks run. It reads the result, then merges or fixes.
+- Every run starts with the open pull requests, before it takes a new ticket. Finish the oldest first.
+- For each one:
+  1. A conflict or a red check: fix it as above.
+  2. Green, and the local test passed or not needed: review it, mark it ready and merge it in the same turn.
+  3. Green, and `Local test: pending`: leave the draft. Report it as "waits for the developer computer".
+  4. A missing approval or a refused merge: use the merge way that the repository rules give. If there is none, report the pull request and the rule that blocks it.
+- Merge one at a time. After each merge, update the other open branches that now conflict.
+- No pull request stays open without a comment that says what it waits for.
+
 ## Review and merge
 
 - Before a merge, a separate reviewer agent, not the author, reads the diff against the acceptance criteria. Fix what it finds.
