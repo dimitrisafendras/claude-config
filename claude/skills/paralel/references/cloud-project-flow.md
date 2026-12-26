@@ -41,7 +41,7 @@ Only the drafts. A pull request with `Local test: not needed` follows the normal
 
 ## 5. Result
 
-- **Pass:** the head is still the tested SHA. Change the line to `Local test: passed <sha>` and mark the pull request ready. The normal merge rule applies. In a repository where a merge is a production release, the merge is manual ("Stop or decide").
+- **Pass:** the head is still the tested SHA. Change the line to `Local test: passed <sha>` and mark the pull request ready. The normal merge rule applies, and either side merges at green: this session, or the next run of the project. In a repository where a merge is a production release, the merge is manual ("Stop or decide").
 - **Fail:** keep the draft. Change the line to `Local test: failed <sha>` and comment the failures. The next run of the project reads them and fixes them.
 - **New commits after a pass:** the pass is void. Test again.
 

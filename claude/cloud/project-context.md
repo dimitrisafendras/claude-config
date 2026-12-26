@@ -92,7 +92,7 @@ The pull request carries the work between the cloud and the developer computer. 
 - **To the computer:** a draft with `Local test: pending`. Write in a comment the steps to test and what each step must show.
 - **Back after a failure:** the body says `Local test: failed <sha>`, and a comment gives the failures. At the start of a run, fix them on the same branch, then set the line back to `Local test: pending`.
 - **Work that the computer hands to the cloud:** a draft with the line `Cloud: continue`, and a comment that says what is left. At the start of a run, take it as your own ticket: claim the ticket, finish the work, and remove the line.
-- A pass is handled on the computer: it marks the pull request ready and merges it.
+- After a pass, either side merges when CI is green on the passed head: the session on the computer at once, else the next run of the project. A draft with `Local test: passed <sha>` of the head is marked ready and merged.
 
 ## Agents and cost
 
