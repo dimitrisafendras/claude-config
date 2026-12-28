@@ -12,7 +12,7 @@ Merge pull requests when they are ready. Read each state once. Never poll.
 
 ## The rule
 
-This is the only merge rule of this setup. It is the same for every repo. No file of this setup changes it, except a standing yes for admin merges of the user, written in the source file of the board (`~/.claude/start-work.d/`): it covers only the missing review, in the repo and for the pull requests that it names.
+This is the only merge rule of this setup. It is the same for every repo. No file of this setup changes it, except a standing yes for admin merges of the user, written in the active profile: it covers only the missing review, for the pull requests and the repos that it covers (it can cover every repo).
 
 A PR gets the merge when all of these hold:
 
@@ -39,7 +39,7 @@ The lane loop runs this skill at its merge stage, with no person. Check `bash ~/
    - `MERGED`: nothing to do.
    - Not your PR, a draft, `CONFLICTING`, `CHANGES_REQUESTED`, a failed check, no checks at all, or a production release: stop. Say the reason in one line. Name the next step for the person (`/pr-sweep` or `/paralel` fixes it). Do not start it here.
    - Any check still running or queued: hand the PR to ci-watch. Load `mcp__ci-watch__watch` with ToolSearch and call it with the PR and `auto_merge: true` (or run `/ci-watch add <n>`). Say that the merge runs on the green turn. Do not wait here.
-   - Only rule 3 fails, with `mergeStateStatus` `BLOCKED`: read the repo's `CLAUDE.md` and `AGENTS.md`. If they permit you to merge a PR in this state, do every gate that they name, then run exactly the merge command that they name, with the head commit that you read, and go to step 6. If they have no such rule, a standing yes ("The rule") that names this repo and this kind of PR permits it, only when the missing review is the one block (no missing check, no open conversation): run the command that it names. With neither, stop and say so: a person merges it. ci-watch starts this case by itself, one time for each head commit.
+   - Only rule 3 fails, with `mergeStateStatus` `BLOCKED`: read the repo's `CLAUDE.md` and `AGENTS.md`. If they permit you to merge a PR in this state, do every gate that they name, then run exactly the merge command that they name, with the head commit that you read, and go to step 6. If they have no such rule, a standing yes ("The rule") that covers this repo and this PR permits it, only when the missing review is the one block (no missing check, no open conversation): run the command that it names. With neither, stop and say so: a person merges it. ci-watch starts this case by itself, one time for each head commit.
    - The rule holds: go to step 4.
 4. **Read the repo's files.** Read the repo's `CLAUDE.md` and `AGENTS.md` (if present) for a merge rule. A rule that needs an admin gate, a second approval or a manual step: stop. Say which rule. Never work around it.
 5. **Merge.** Ask GitHub which methods the repo allows: `gh repo view <repo> --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed`. Prefer squash. If squash is off, use `--merge`, then `--rebase`. Run `gh pr merge <n> -R <repo> --squash --delete-branch` (or the method that the repo allows) as one Bash call. Read the result in a second call. If the call is refused (a repo rule, a permission rule), stop and report the reason. A refusal is final.
