@@ -2,7 +2,7 @@
 
 These rules are for a thread or a run of a Claude Project. On a computer that has `~/.claude/claude-config.repo`, ignore this file: the setup is installed there.
 
-A cloud thread gets no `~/.claude` of the developer computer: no skills, mods, scripts or hooks. These rules stand in for them. A project that has this repository in its repository list loads this file in each new thread. The rules of the project say which tickets to take; where they are more specific, they win. The repository's `CLAUDE.md`, `AGENTS.md` and protection rules always apply.
+A cloud thread gets no `~/.claude` of the developer computer: no skills, mods, scripts or hooks. These rules stand in for them. A project that has this repository in its repository list loads this file in each new thread. Work only on tickets that the user names or that the rules of the project select; where they are more specific, they win. The repository's `CLAUDE.md`, `AGENTS.md` and protection rules always apply.
 
 "The user" is the owner of the project.
 
@@ -27,7 +27,7 @@ One thread for each ticket, with no limit on how many threads run at a time: the
 
 ## Ready tickets
 
-A ticket is ready when you can finish it with only the ticket and the repository: each acceptance criterion can pass or fail, it fits one pull request, it has no open question, and its blockers are dependencies on the board. A ticket that is not ready: do not start it, comment what is missing. Do not start a ticket that says it waits for a decision, an approval or other work that is not done. Never add the ready mark yourself.
+A ticket is ready when you can finish it with only the ticket and the repository: each acceptance criterion can pass or fail, it fits one pull request, it has no open question, and its blockers are dependencies on the board. A ticket that is not ready: do not start it, comment what is missing. Do not start a ticket with an open "waiting on" dependency, or one that says it waits for a decision, an approval or other work that is not done. Never add the ready mark yourself.
 
 ## The ticket on the board
 

@@ -12,7 +12,7 @@ Merge pull requests when they are ready. Read each state once. Never poll.
 
 ## The rule
 
-This is the only merge rule of this setup. It is the same for every repo, and no file of this setup changes it.
+This is the only merge rule of this setup. It is the same for every repo. No file of this setup changes it, except a standing yes for admin merges of the user, written in the source file of the board (`~/.claude/start-work.d/`): it covers only the missing review, in the repo and for the pull requests that it names.
 
 A PR gets the merge when all of these hold:
 
@@ -23,7 +23,7 @@ A PR gets the merge when all of these hold:
 5. It is not a production release. A `v*` release tag, a PR to a production branch and a release PR stay manual.
 6. The kill switch `~/.claude/autonomy.off` does not exist.
 
-When a merge stops and when it goes on is in `~/.claude/CLAUDE.md`, "Stop or decide": a green, clean, own PR merges with no question. The repo's own harness decides the rest: its branch protection (rule 3) and its own instruction files (`CLAUDE.md`, `AGENTS.md`, step 4). Never use `--admin`, unless the repo's own files say so. One case is in the repo's hands: rules 1, 2, 4, 5 and 6 hold and `mergeStateStatus` is `BLOCKED` (a branch rule, for example a required review). Then the repo's own files decide (step 3). Merge with squash and delete the branch, unless the repo does not allow squash.
+When a merge stops and when it goes on is in `~/.claude/CLAUDE.md`, "Stop or decide": a green, clean, own PR merges with no question. The repo's own harness decides the rest: its branch protection (rule 3) and its own instruction files (`CLAUDE.md`, `AGENTS.md`, step 4). Never use `--admin`, unless the repo's own files or that standing yes say so. One case is in the repo's hands: rules 1, 2, 4, 5 and 6 hold and `mergeStateStatus` is `BLOCKED` (a branch rule, for example a required review). Then the repo's own files decide (step 3). Merge with squash and delete the branch, unless the repo does not allow squash.
 
 `gh pr merge` is a permission check of Claude Code, and no mod of this setup answers it. The session asks the person, unless the person's own settings allow the command.
 
@@ -61,7 +61,7 @@ When every PR is merged, pull and install in the main checkout (the folder in `~
 ## Boundaries
 
 - Never merge a draft, a PR with a conflict, a PR with requested changes, a PR with a failed check or no check, or another person's PR.
-- Never force a merge past a failed check or a rule. Never use `--admin`, unless the repo's own files say so.
+- Never force a merge past a failed check or a rule. Never use `--admin`, unless the repo's own files or that standing yes say so.
 - A production release stays manual: stop and say so.
 - Never push, rebase or change the PR. Never pull over a dirty checkout. Never force or reset.
 - Never poll: no `sleep` loop, no `gh pr checks --watch`.
