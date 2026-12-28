@@ -36,7 +36,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 - A production release.
 - CI is red after 40 fix tries, or the deploy fails after 3 fix tries.
 - A reviewer asks for a change that contradicts the ticket.
-- Only an admin merge passes the branch protection, and the files of the repository do not permit it.
+- Only an admin merge passes the branch protection, and neither the files of the repository nor a standing yes of mine (`merge-when-green`, "The rule") permit it.
 - A message to other people, a sign-in that only I can do (a password, a code, an account choice or a consent screen), or a safety rule or permission check of Claude Code that stops the step.
 
 **Decide and record.** Never ask. Write one decision record with `bash ~/.claude/decisions.sh add ...`, then resolve it at once with the option you took (`decisions.sh resolve <id> <option>`), and continue.

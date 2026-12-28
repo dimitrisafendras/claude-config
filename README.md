@@ -29,13 +29,9 @@ The setup runs four flows as loops with no person in them. Details: `docs/flows.
 | After the merge | `deploy`, `cleanup` | event after a merge; routine `nightly-cleanup` | staging deploy, verify, evidence on the ticket, remove the worktree |
 | Change the setup | `ship-mod`, `setup-audit`, `sync-prefs` | routines, `/ship-mod` | local-first: edit the mod in the main checkout, `/reload-plugins`, one PR after approval |
 
-- **Kill switch:** the file `~/.claude/autonomy.off` stops all loops. `/autonomy off` and `/autonomy on` set it. `/autonomy status` shows it.
-- **Manual trigger:** `/autonomy run <loop>` runs one loop once.
 - **Calls go one way:** `claude/layers.conf` gives each skill a layer (1 intake, 2 dispatch, 3 environment, 4 finish, 5 tools, 9 view) and the skills that it calls. A skill calls only a skill of its own layer or of a layer below it. `paralel` (dispatch) is the only skill that decides the lanes, the surface and the environment. An environment skill makes the app run and returns. `tests/skill-graph.sh` fails on a call up the layers, on a circle, and on a call that the skill text does not name. `SKILL_GRAPH_PROFILE=<profile folder>` adds the skills of a profile. The Setup Map draws the layers in color.
 - **One owner for each ticket:** a lane, a manual run and a morning loop all take a claim (`claims.sh claim <board>:<ticket> --owner <name>`) before they work on a ticket. A second session that asks for a held ticket is refused and names the holder. A claim ends after 4 hours with no heartbeat, so a dead session frees its ticket. Claims are local to this computer.
-- **Limits:** at most 40 automatic fix tries for each PR (red CI and conflicts), and 3 for a failed deploy, then `needs-you` with a decision record. Each try reads the lessons file of the repo (`~/.claude/ci-lessons/<repo>.md`) first and adds one entry after it. Each try after the first runs in a fresh subagent. The same red checks again do not stop the tries: the turn asks for another approach. The ci-watch option `autoMergeSkip` names the repos that auto-merge leaves alone (default: none).
-- **Automatic in every repo:** merge on green (the one rule of `merge-when-green`; the repo's own protection and files can still stop it), staging deploy, staging verify.
-- **Manual gates:** a production release (a release tag), messages to other people, money, secrets, sign-ins, destructive data actions, and the human review of a complex UX ticket (size M or larger, two or more steps) on staging before it closes. They appear only as decision records.
+- **Kill switch, manual trigger, limits, what is automatic and the manual gates:** `docs/flows.md`, "Kill switch and limits".
 
 ## Overview
 
