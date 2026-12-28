@@ -2,7 +2,38 @@
 
 Changes that the items of the Claude releases digest suggest for this setup. Each one names the file, the digest item it comes from, the gain and the risk. These are proposals only: nothing changes until you say so. The weekly routine adds a dated section each Monday, with the upkeep findings.
 
-Last update: 2026-12-24 (four proposals and the first upkeep list)
+Last update: 2026-12-28 (no new proposals; the second upkeep list)
+
+## 2026-12-28
+
+No new digest items, so no new proposals. The proposals of the older sections are still open.
+
+### Upkeep
+2026-12-28 · v2.1.358 · Note
+
+- **Closed since the last list:** `memory-governor` refuses Haiku agents (PR #96), the comment in `setup-map.sh` names the present routine (PR #91), and the plugins with no recent use are `false` (PR #95).
+
+- **Changelog:** no version after v2.1.358, so no new retired names.
+
+- **Models:** no old model id outside test data. Sample ids of older models are in `mods/automodel/tests/automodel.test.ts` (33 uses) and `mods/memory-governor/tests/memory-governor.test.ts` (1 use). No fix is necessary.
+
+- **mods/automodel/hooks/register.ts:72, 142 and 341:** the counter for prompts that a model call placed has the name `haiku`, but that call uses Sonnet since version 0.1.2. Fix: rename it, for example to `byModel`. Mechanical.
+
+- **mods/ship/.claude-plugin/plugin.json:** it has no `engines` range and no `author`, and `claude plugin validate` warns about the author. Fix: add both, as in the other mods.
+
+- **Engines ranges:** the other 15 ranges include v2.1.358.
+
+- **claude/settings.json, plugins that are `false` for a second run:** `superpowers`, `context7`, `github`, `figma`, `vercel`, `clangd-lsp`, `theme-examples` and `cc-plugin-you-should-know`. Fix: remove the lines of the first six. For the last two, `false` can be a choice. Decision for the user.
+
+- **claude/settings.json, plugins that are `false` for the first run:** `code-review`, `code-simplifier`, `claude-md-management`, `claude-code-setup` and `rust-analyzer-lsp`.
+
+- **Skills:** `/skill-doctor` shows no use of `start-simulator`, `test-in-simulator` and the skill of the `feature-dev` plugin. The first two are three days old. Turn off `feature-dev`, or keep it: decision for the user.
+
+- **Built-in overlap:** no change. `ship` and `ship-mod` with `/ship`, `ci-watch` and `pr-sweep` with `/steward`, and `pr-reviewer` with `/code-review`. Decision for the user.
+
+- **docs/claude-releases-improvements.md:** the links of the older entries "PR #46" to "PR #56" of 2026-11-24 and 2026-11-25 still open other pull requests. Fix: remove the links and the numbers of these entries.
+
+- **Audit:** no `stale` and no `stale-path` lines.
 
 ## 2026-12-24
 

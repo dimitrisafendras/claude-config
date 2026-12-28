@@ -2,9 +2,108 @@
 
 The updates that we made to this setup (skills, mods, routines, settings), each with the pull request and, where there is one, the item of the Claude releases digest that it came from. Months are newest first. The weekly routine adds the pull requests that were merged since its last run.
 
-Last update: 2026-12-24 (pull requests 1 to 89; small ones on the same subject share one entry)
+Last update: 2026-12-28 (pull requests 1 to 113; small ones on the same subject share one entry)
 
 ## December 2026
+
+### A gate for the setup pull, and no release tags
+2026-12-26 · PR #112 · Settings
+
+`setup-pull.sh` pulls the setup repositories only when each new commit came from a pull request of this side. It holds a direct push, a `claude/` branch and a cloud thread. The core settings deny tag pushes, annotated and `v` tags and `gh release create`, and `install.sh` joins deny rules like allow rules. `project-morning` starts no ticket for a project that has a cloud project.
+
+**Why here:** A change that nobody here reviewed does not install itself. Limit: a cloud change from a branch with another name and no marker passes the gate.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/112)
+
+### Cloud projects read their rules from this repository
+2026-12-26 · PR #103, #104, #109, #110 · Settings
+
+The shared rules for cloud threads are in `.claude/rules/cloud-project.md`: decide or stop, the claim on the ticket, green CI, review, merge and the local test. A cloud project that has this repository in its list loads them from `main`. `cloud-sync.sh` tracks only the typed instructions. Each project keeps an hourly heartbeat while local tests wait.
+
+**Why here:** A cloud thread gets no `~/.claude`, so the file stands in for the skills and mods.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/110)
+
+### The cloud does the ticket work, this computer tests
+2026-12-26 · PR #107 · Routines
+
+`morning-prep` and `board-watch` start no session for a project that has a cloud project. `board-watch` runs at 10:00, 14:00 and 18:00, after the cloud runs. `sweep` leaves cloud branches alone. `config-loop` runs weekly. `nightly-cleanup` frees data that can be built again when the disk has less than 80 GB free.
+
+**Why here:** The two sides do not do the same ticket, and this computer has less to do.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/107)
+
+### Draft pull requests carry the work between the cloud and this computer
+2026-12-26 · PR #97, #102, #106 · Skills
+
+A cloud thread opens a draft with `Local test: pending` only when the ticket needs a test here. `handoff.sh` lists the drafts with green checks, and `board-watch` tests them. A failure, or a draft with `Cloud: continue`, goes back to the cloud on the pull request. The other tickets merge on green CI.
+
+**Why here:** The pull request holds the state, so no session has to send a message.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/106)
+
+### Work runs from the board
+2026-12-25 · PR #98, #100 · Skills
+
+Questions of the agents go on the ticket as comments, and `answer:` or `stop:` from the user controls the work. Each start first claims the ticket on the board, and the older claim wins.
+
+**Why here:** Sessions on other computers and accounts see the claim. It is a convention: a board gives no atomic lock.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/100)
+
+### memory-governor refuses Haiku agents
+2026-12-25 · PR #96 · Mods
+
+The mod refuses each agent with a Haiku model, also while the governor is off. `paralel` now has a model and an effort.
+
+**Why here:** The rule "never use Haiku" was only text before. This closes an upkeep finding of 2026-12-24.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/96)
+
+### Unused plugins are off, and sweep ends early
+2026-12-25 · PR #95 · Settings
+
+Five plugins with no recent use are off. `sweep` ends early when no open pull request changed. `start-work` is under the size limit again.
+
+**Why here:** Less context in each session, and shorter daily runs. This closes an upkeep finding of 2026-12-24.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/95)
+
+### The ticket skill and the board-watch routine
+2026-12-25 · PR #94 · Skills
+
+The `ticket` skill writes, checks and updates tasks, bugs and epics on any board. There is one definition of a ready ticket, and `ticket-check.sh` tests it. The new routine `board-watch` reads the boards.
+
+**Why here:** An agent can finish a ready ticket with no question.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/94)
+
+### Two simulator skills
+2026-12-25 · PR #93 · Skills
+
+`start-simulator` starts an iOS Simulator or an Android emulator and confirms it with a screenshot. `test-in-simulator` does a test plan on it and reports each step with evidence.
+
+**Why here:** Mobile changes get the same start and test steps as web changes in Chrome.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/93)
+
+### Setup Map: one picture of how the parts connect
+2026-12-25 · PR #92, #93, #94, #99, #101, #105, #108, #111, #113 · Docs
+
+The map has an index with a search, the callers and calls of each part, a Tools section, the flow from the board, and a comparison of this computer and the cloud. It shows the core only.
+
+**Why here:** You can see which skill, mod or script starts another before you change it.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/113)
+
+### paralel: scratch file names and a disk check
+2026-12-24 · PR #91 · Skills
+
+Each agent puts its ticket or sub-branch in its scratch file names. The skill reads the free disk space before more than 5 agents with their own worktree. `weekly-setup` asks for no action on a template that never ran.
+
+**Why here:** Two agents with the same file name overwrote each other. This also closes the upkeep finding on the comment in `setup-map.sh`.
+
+[Source](https://github.com/dimitrisafendras/claude-config/pull/91)
 
 ### One weekly-setup routine replaces five Monday routines
 2026-12-24 · PR #89 · Routines
