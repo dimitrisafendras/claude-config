@@ -75,9 +75,11 @@ fi
 
 # 7. A profile by path, outside the repo: its links are checked, and the record holds the path.
 PP="$T/my-profile"; cp -R "$ROOT/profiles/example" "$PP"
+jq '.permissions.ask = ["Bash(ask-test *)"]' "$PP/settings.json" > "$T/ask.json" && mv "$T/ask.json" "$PP/settings.json"
 out=$(HOME="$T" bash "$ROOT/install.sh" --check --profile "$PP")
 expect 'link: .*profile.md does not point to '"$PP"
 expect "link: .*skills/release-notes does not point to $PP"
+expect 'ask rule not in local settings: Bash(ask-test'
 echo "$PP" > "$T/.claude/claude-config.profile"
 out=$(HOME="$T" bash "$ROOT/install.sh" --check)
 expect "link: .*start-work.d/tracker.md does not point to $PP"
