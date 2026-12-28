@@ -12,24 +12,13 @@ The ticket is ready (`ticket` skill) and its test plan says where it runs. No te
 
 ## 2. Hand over
 
-The user runs `/send-to-project` in a session in the repository. Cloud threads get no `~/.claude`: no skills, mods or scripts of this setup. Put the rules in the project instructions:
+The user runs `/send-to-project` in a session in the repository. Cloud threads get no `~/.claude`: no skills, mods or scripts of this setup. `.claude/rules/cloud-project.md` stands in for them: claim, local test, questions, review and merge. It is the only copy; do not paste these rules into a project.
 
-```text
-- Work only on tickets that the message or the selection rule of this project names. Follow CLAUDE.md of the repository.
-- Before any work, claim the ticket on the board. Read it again. Stop when its status is not ready, or a "Claude: claim" comment has no later "Claude: release" of the same name.
-- Set the status to in progress and comment "Claude: claim <this thread> <UTC date and time>". Read the comments again. If an older open claim is there, comment "Claude: release <this thread>" and leave the ticket.
-- Comment "Claude: release <this thread>" when the draft is open, when you ask a question and when you stop.
-- Decide if the ticket needs a test on a developer computer (the line in its test plan, else: needed when a criterion needs a screen, a device, a sign-in or a local service).
-- Needed: open the pull request as a DRAFT with this line alone in the body: Local test: pending. Never mark it ready. Never merge.
-- Not needed: open it ready, with the line: Local test: not needed. When all checks are green, squash merge it, never with admin rights, then write the closing record on the ticket. Leave it open when a rule of the repository needs a person or the merge is a production release.
-- Put the ticket id in the title, as the repository asks.
-- In the body, copy the acceptance criteria and the test plan of the ticket.
-- A question that permits two results: write it in the pull request and stop.
-```
+The project's own rules say only what is specific to it: which tickets it takes, and the merge permission, because `cloud-project.md` lets a thread merge only when the project instructions permit it. The line for the permission: "Merge: you may merge your own pull request yourself when the conditions of `cloud-project.md`, "Review and merge", hold. Never with admin rights."
 
 A new project needs no more for the heartbeat: the context file tells it to make the hourly task "Mac heartbeat: resume local tests" when its first draft waits.
 
-Also add the setup repository (and the profile repository, when there is one) to the repository list of the project: Project settings, Environment. Each new thread then loads `.claude/rules/` of the setup repository, which carries the rules that the skills and mods hold on this computer. The typed instructions of the project only name the files to read; `claude/cloud/sync.md` says how a change in them gets into the project.
+Add the setup repository (and the profile repository, when there is one) to the repository list of the project: Project settings, Environment. Each new thread then loads that rule file. The typed instructions of the project only name the files to read; `claude/cloud/sync.md` says how a change in them gets into the project.
 
 ## 3. Pickup
 

@@ -6,9 +6,9 @@ The setup runs four flows. Each is a loop with no person in it. A person is need
 
 - **Kill switch:** the file `~/.claude/autonomy.off`. While it exists, every loop stops at its next check. `/autonomy off [reason]` creates it. `/autonomy on` removes it. `/autonomy status` shows it with each loop, its last run and its next run.
 - **Manual trigger:** `/autonomy run <loop>` runs one loop once, in the session. `/autonomy run lane <ticket>` runs the lane loop for one ticket. A manual run ignores the schedule, not the kill switch and not the limits.
-- **Fix limit:** at most 40 automatic fix tries for each PR (red CI and conflicts), and 3 for a failed deploy. Then the lane ends `needs-you` with a decision record.
+- **Fix limit:** at most 40 automatic fix tries for each PR (red CI and conflicts), and 3 for a failed deploy, then `needs-you` with a decision record. Each try reads the lessons file of the repo (`~/.claude/ci-lessons/<repo>.md`) first and adds one entry after it. Each try after the first runs in a fresh subagent. The same red checks again do not stop the tries: the turn asks for another approach. The ci-watch option `autoMergeSkip` names the repos that auto-merge leaves alone (default: none).
 - **Automatic in every repo:** merge on green (the one rule of `merge-when-green`; the repo's own protection and files can still stop it), staging deploy, staging verify.
-- **Manual gates:** a production release (a release tag), any message to other people, money, secrets, sign-ins and destructive data actions. These appear only as decision records.
+- **Manual gates:** a production release (a release tag), messages to other people, money, secrets, sign-ins, destructive data actions, and the human review of a complex UX ticket (size M or larger, two or more steps) on staging before it closes. They appear only as decision records.
 
 ## Decision records
 
