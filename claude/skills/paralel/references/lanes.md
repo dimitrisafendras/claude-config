@@ -119,7 +119,7 @@ Start the lanes only after the plan and the report of the day are written, so a 
 | Two sessions claim one ticket | `claims.sh check` before each start. A held claim means: do not start. |
 | `ci-watch` gives no turn (mod off, or the PR is watched by another session) | Read the PR once at the next turn. Never poll. To wait for an event use `gh event listen --resource <PR url> --timeout 30m`. |
 | A required check is red | At most 40 fix tries for each PR, by a new lane agent in the same worktree. Then a decision record and `needs-you`. |
-| The PR is blocked only by the review rule | Read the repo files. If they permit an admin merge and every gate they name holds (review done, exact-head checks green), run the merge command they name with the head SHA that you read. If not, a decision record. |
+| The PR is blocked only by the review rule | Read the repo files. If they, or a standing yes of the user (`merge-when-green`, "The rule"), permit an admin merge and every gate holds (review done, exact-head checks green), run the merge command they name with the head SHA that you read. If not, a decision record. |
 | The local smoke test cannot run (a missing profile or machine) | The PR body names it as an unverified failure class. After the merge, verify on staging. If staging cannot show it either, the ticket stays `on staging` and the monitor says what was not verified. |
 | A write to the ticket board fails | Try once more. Then write a decision record, set the monitor row to `needs-you`, and go on with the other rows. |
 | A monitor write fails with a version conflict | Read the document again and write the checked values again. |
