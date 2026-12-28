@@ -1,5 +1,7 @@
 # Verify on staging
 
+**The repository has a staging check of its own** (its `AGENTS.md` or the active profile names the command): run that command, with the steps of the test plan, and open staging in no other browser. It needs no permission for each page. Take its result as the evidence. A step that it refuses is "not checked": never work around its guard. When it says that a person must sign in, ask once. The rest of this page is for repositories without such a command.
+
 Use a browser tab that the session controls (the steps of `start-browser`: Chrome bridge, then `tabs_context_mcp` with `createIfEmpty`, or `tabs_create_mcp`). Never reuse the user's own tabs.
 
 1. **Checklist.** One item for each checkbox or step in the PR body's test plan. With no test plan, derive 3 to 5 items from the diff and say they are derived.
