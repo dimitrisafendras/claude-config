@@ -138,7 +138,18 @@ if [ -n "$LINKS" ]; then
   out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1); rc=$?
   [ "$rc" = 0 ] || { echo "FAIL: check after the second install gave exit $rc, want 0:"; echo "$out" | head -10; fail=1; }
 
-  # 11. ~/.claude/routines as a link into the repo would put the reports in the repo: drift.
+  # 11. A deny rule that the repo retired is drift, and the install removes it. A local deny rule stays.
+  jq '.permissions.deny=["Bash(git tag -s *)","Bash(git push*refs/tags/*)","Bash(local-only *)"]' "$H/.claude/settings.json" > "$T/deny.json"
+  cp "$T/deny.json" "$H/.claude/settings.json"
+  out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1); rc=$?
+  [ "$rc" = 1 ] || { echo "FAIL: check with a retired deny rule gave exit $rc, want 1"; fail=1; }
+  expect 'retired deny rule in local settings: Bash(git tag -s '
+  if echo "$out" | grep -q 'local-only'; then echo "FAIL: a local deny rule is reported"; fail=1; fi
+  HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" >/dev/null 2>&1
+  got=$(jq -c .permissions.deny "$H/.claude/settings.json" | tr -d '\r')
+  [ "$got" = '["Bash(local-only *)"]' ] || { echo "FAIL: deny rules after the install: $got"; fail=1; }
+
+  # 12. ~/.claude/routines as a link into the repo would put the reports in the repo: drift.
   rm -rf "$H/.claude/routines"; ln -s "$R/routines" "$H/.claude/routines"
   out=$(HOME="$H" USERPROFILE="$H" PATH="$T/bin:$PATH" bash "$R/install.sh" --check 2>&1)
   expect 'folder: .*/routines is a link'

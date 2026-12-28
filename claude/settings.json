@@ -27,16 +27,6 @@
   "model": "opus",
   "outputStyle": "ASD-STE100",
   "permissions": {
-    "deny": [
-      "Bash(git push --tags*)",
-      "Bash(git push * --tags*)",
-      "Bash(git push * --follow-tags*)",
-      "Bash(git push*refs/tags/*)",
-      "Bash(git tag -a *)",
-      "Bash(git tag -s *)",
-      "Bash(git tag v*)",
-      "Bash(gh release create *)"
-    ],
     "allow": [
       "mcp__ccd_session_mgmt__archive_session"
     ]
