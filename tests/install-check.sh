@@ -42,10 +42,12 @@ if echo "$out" | grep -E '^(setting|permission|plugin) ' ; then echo "FAIL: drif
 
 # 3. The permission merge joins the lists.
 # Files, not <(...): jq.exe on Windows cannot open the /proc/<pid>/fd paths of bash process substitution.
-jq '.permissions.allow += ["local-only"]' "$ROOT/claude/settings.json" > "$T/local.json"
-n=$(jq -s '(.[0] * .[1]) + {permissions: ((.[0].permissions // {}) * (.[1].permissions // {})
-    + {allow: (((.[0].permissions.allow // []) + (.[1].permissions.allow // [])) | unique)})}
-    | .permissions.allow | index("local-only") != null' "$T/local.json" "$ROOT/claude/settings.json")
+# The jq program is the one of install.sh, so the test fails when the install drops a list.
+for k in allow ask deny; do jq -n --arg k "$k" '{permissions: {($k): ["\($k)-local"]}}'; done | jq -s 'reduce .[] as $x ({}; . * $x)' > "$T/local.json"
+for k in allow ask deny; do jq -n --arg k "$k" '{permissions: {($k): ["\($k)-repo"]}}'; done | jq -s 'reduce .[] as $x ({}; . * $x)' > "$T/repo.json"
+JOIN=$(tr -d '\r' < "$ROOT/install.sh" | sed -n "/^  jq -s '(\.\[0\] \* \.\[1\])/,/' \\\\$/p" | sed "1s/^  jq -s '//; \$s/' \\\\$//")
+[ -n "$JOIN" ] || { echo "FAIL: no permission merge found in install.sh"; fail=1; }
+n=$(jq -s "$JOIN" "$T/local.json" "$T/repo.json" | jq '.permissions == {allow: ["allow-local", "allow-repo"], ask: ["ask-local", "ask-repo"], deny: ["deny-local", "deny-repo"]}')
 [ "$n" = true ] || { echo "FAIL: merge dropped a local permission"; fail=1; }
 
 # 4. A profile (the first one in profiles/): its links and permissions are checked; an unknown profile is refused.
@@ -73,9 +75,11 @@ fi
 
 # 7. A profile by path, outside the repo: its links are checked, and the record holds the path.
 PP="$T/my-profile"; cp -R "$ROOT/profiles/example" "$PP"
+jq '.permissions.ask = ["Bash(ask-test *)"]' "$PP/settings.json" > "$T/ask.json" && mv "$T/ask.json" "$PP/settings.json"
 out=$(HOME="$T" bash "$ROOT/install.sh" --check --profile "$PP")
 expect 'link: .*profile.md does not point to '"$PP"
 expect "link: .*skills/release-notes does not point to $PP"
+expect 'ask rule not in local settings: Bash(ask-test'
 echo "$PP" > "$T/.claude/claude-config.profile"
 out=$(HOME="$T" bash "$ROOT/install.sh" --check)
 expect "link: .*start-work.d/tracker.md does not point to $PP"

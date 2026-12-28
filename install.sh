@@ -109,6 +109,10 @@ if [ "$MODE" = check ]; then
       [ -n "$perm" ] || continue
       jq -e --arg p "$perm" '(.permissions.deny // []) | index($p) != null' "$L" >/dev/null || say "deny rule not in local settings: $perm"
     done < <(jq -r '.permissions.deny[]?' "$SF")
+    while read -r perm; do
+      [ -n "$perm" ] || continue
+      jq -e --arg p "$perm" '(.permissions.ask // []) | index($p) != null' "$L" >/dev/null || say "ask rule not in local settings: $perm"
+    done < <(jq -r '.permissions.ask[]?' "$SF")
   done
   while read -r perm; do
     [ -n "$perm" ] && say "retired deny rule in local settings: $perm"
@@ -183,11 +187,12 @@ jq -r '.enabledPlugins | to_entries[] | select(.value) | .key' "$S" | while read
 done
 
 # Settings: merge the repo settings (core, then profile) into ~/.claude/settings.json (repo values win).
-# The permission lists (allow, deny) are joined, not replaced, so local permissions stay.
+# The permission lists (allow, ask, deny) are joined, not replaced, so local permissions stay.
 [ -f "$L" ] || echo '{}' > "$L"
 for SF in "${SETTINGS[@]}"; do
   jq -s '(.[0] * .[1]) + {permissions: ((.[0].permissions // {}) * (.[1].permissions // {})
     + {allow: (((.[0].permissions.allow // []) + (.[1].permissions.allow // [])) | unique),
+       ask: (((.[0].permissions.ask // []) + (.[1].permissions.ask // [])) | unique),
        deny: (((.[0].permissions.deny // []) + (.[1].permissions.deny // [])) | unique)})}' \
     "$L" "$SF" > "$L.tmp"
   mv "$L.tmp" "$L"

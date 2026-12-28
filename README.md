@@ -142,7 +142,7 @@ automodel and memory-governor have no fixed hook sequence on `agent.spawn`.
 1. It adds each marketplace in `claude/settings.json` (`extraKnownMarketplaces`).
 2. It installs or switches on each plugin that is `true` in `enabledPlugins`.
 3. It merges `claude/settings.json` (and the profile's `settings.json`) into `~/.claude/settings.json`. The repo values win, but the permission
-   allow lists are joined, so local permissions stay. The old file goes to `settings.json.bak-install`.
+   allow, ask and deny lists are joined, so local permissions stay. The old file goes to `settings.json.bak-install`.
 4. It links these files from the repo into `~/.claude`: `CLAUDE.md`, the ASD-STE100 output style,
    every skill folder in `claude/skills/` and in the profile, `profile.md`, the profile's `start-work.d` files, the agent `pr-reviewer`, the scripts in `claude/scripts/`
    and one link for each routine file in `routines/` (in `~/.claude/routines/`; the folder itself is a real folder, so the reports that the routines write there stay out of the repo).
