@@ -23,7 +23,7 @@ Stop and ask one question when:
 - Only an admin merge passes the branch protection, and the files of the repository do not permit it.
 - A message to other people or a sign-in is needed, or a permission check stops the step.
 
-Two tickets that change the same file run in sequence.
+One thread for each ticket, with no limit on how many threads run at a time: they run in the cloud, not in the memory of the developer computer. Two tickets that change the same file run in sequence.
 
 ## Ready tickets
 
@@ -31,9 +31,10 @@ A ticket is ready when you can finish it with only the ticket and the repository
 
 ## The ticket on the board
 
-- The board is the source of truth. Claim the ticket before the first edit: read it again, set the status, comment the claim, read the comments again. An older open claim wins. Release the claim when you stop. An open claim of another session is never yours to take.
+- The board is the source of truth. Claim the ticket before the first edit. Read it and its comments again: it is free when its status is a ready one and no open claim is on it. A claim is open until a later `Claude: release` comment of the same name. Set the status and comment `Claude: claim <this thread> <UTC date and time>`. Read the comments again: an older open claim wins, so comment `Claude: release <this thread>` and leave the ticket.
+- Comment `Claude: release <this thread>` when the draft is open, when you ask a question and when you stop. Never take over an open claim of another session. An open claim with no new comment or commit for 24 hours: comment that and wait for the user.
 - Read the comments before each step. A comment of the user that starts with `stop:` ends the work: push what is committed, say where it stands, release the claim.
-- A question goes on the ticket, one decision for each comment, with options a and b and the line `Reply with "answer: <letter>"`. Set the blocked status of the board, if it has one. A newer comment that starts with `answer:` answers it, and covers only what was asked.
+- A question goes on the ticket, one decision for each comment, with options a and b and the line `Reply with "answer: <letter>"`. Set the blocked status of the board, if it has one, and stop. A newer comment that starts with `answer:` answers it, and covers only what was asked. The ticket is then free again, whatever its status.
 - Only a comment of the user's own account counts. Every comment of yours starts with `Claude:`. Never write a line that starts with `answer:` or `stop:`.
 - One owner for each ticket. Never comment on, edit, reassign or take over the tickets, pull requests or branches of other people. Report them. Never change priority, assignee or due date.
 - The status says where the work is. Comment only what the status cannot say: a change of scope, a difference from the ticket, a blocker, a question, a check that failed or did not run.
@@ -85,7 +86,9 @@ The work is not done while a check is red or the branch has a conflict.
 
 The test plan of the ticket says `Local test: needed` or `Local test: not needed`. With no line, it is not needed only when CI or a command in your container proves each acceptance criterion. A screen, a device, a sign-in or a local service: needed. Two readings: needed.
 
-Needed: keep the pull request a draft with the line `Local test: pending`. A pass reads `Local test: passed <sha>`, a failure `Local test: failed <sha>`. A new commit after a pass voids the pass.
+Not needed: open the pull request ready, with the line `Local test: not needed`.
+
+Needed: keep the pull request a draft, with this line alone in the body: `Local test: pending`. A pass reads `Local test: passed <sha>`, a failure `Local test: failed <sha>`. A new commit after a pass voids the pass.
 
 ## Handoff with the developer computer
 
