@@ -17,6 +17,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$HERE/claude/settings.json"
 C="$HERE/claude"; D="$HOME/.claude"; L="$D/settings.json"
+# Deny rules that an older version of this repo installed. The lists are joined, so leaving a rule out of the repo
+# does not take it out of ~/.claude/settings.json: the install removes these, unless a settings file here asks for one.
+RETIRED_DENY='["Bash(git push --tags*)","Bash(git push * --tags*)","Bash(git push * --follow-tags*)","Bash(git push*refs/tags/*)",
+  "Bash(git tag -a *)","Bash(git tag -s *)","Bash(git tag v*)","Bash(gh release create *)"]'
 RECORD="$D/claude-config.profile"
 REPO_RECORD="$D/claude-config.repo"  # the main checkout, one line: /start-work and others find the repo here
 # jq.exe on Windows writes CRLF. A CR at the end of a value breaks names ("plugin@market\r" is not found).
@@ -106,6 +110,10 @@ if [ "$MODE" = check ]; then
       jq -e --arg p "$perm" '(.permissions.deny // []) | index($p) != null' "$L" >/dev/null || say "deny rule not in local settings: $perm"
     done < <(jq -r '.permissions.deny[]?' "$SF")
   done
+  while read -r perm; do
+    [ -n "$perm" ] && say "retired deny rule in local settings: $perm"
+  done < <(jq -r --argjson old "$RETIRED_DENY" --argjson keep "$(jq -s '[.[].permissions.deny[]?]' "${SETTINGS[@]}")" \
+    '(.permissions.deny // [])[] | select(. as $p | ($old - $keep) | index($p) != null)' "$L")
   # Plugins that are on locally but that the repo does not list.
   while read -r p; do
     [ -n "$p" ] && say "plugin on locally, not in repo settings: $p"
@@ -184,6 +192,9 @@ for SF in "${SETTINGS[@]}"; do
     "$L" "$SF" > "$L.tmp"
   mv "$L.tmp" "$L"
 done
+jq --argjson old "$RETIRED_DENY" --argjson keep "$(jq -s '[.[].permissions.deny[]?]' "${SETTINGS[@]}")" \
+  '.permissions.deny = ((.permissions.deny // []) - ($old - $keep))' "$L" > "$L.tmp"
+mv "$L.tmp" "$L"
 echo "installed plugins and merged settings.json (old file: settings.json.bak-install)"
 
 # Global instructions, output style, skills, agents and scripts: symlinked, so the repo is the one source.
