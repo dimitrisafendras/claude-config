@@ -1106,18 +1106,20 @@ export function holdText(e: Pick<Entry, 'repo' | 'number' | 'title'>, reasons: r
 
 /**
  * The turn for a green PR that only a branch rule of the repository blocks (mergeStateStatus BLOCKED). ci-watch
- * does not merge it. The repository's own files decide: the model applies their merge rule, or holds.
+ * does not merge it. The repository's own files or a standing yes of the user decide: the model applies that rule, or holds.
  */
 export function ruleText(e: Pick<Entry, 'repo' | 'number' | 'title'>, needs?: string): string {
   const head =
     `ci-watch: ${label(e)} is green (your PR, not a draft, all checks passed, no conflict, no requested changes),` +
     ` but mergeStateStatus is BLOCKED: a branch rule of ${e.repo} (for example a required review) holds the merge, so ci-watch does not merge it.` +
-    ` The repository's own files decide. Do these steps now, with no question to the user:` +
+    ` The repository's own files, or a standing yes of the user for admin merges in the active profile, decide. Do these steps now, with no question to the user:` +
     ` 1. Read the PR once with \`gh pr view ${e.number} -R ${e.repo} --json headRefOid,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup\`; if it is no longer green, stop and say why.` +
     ` 2. Read the repo's CLAUDE.md and AGENTS.md for the merge rule of a pull request that you deliver.` +
     ` 3. If those files permit you to merge a PR in this state, do every gate that they name first (for example a required review).` +
     ` Then run exactly the merge command that they name, with the head commit of step 1, as one Bash call. Add no flag that the files do not name. Read the result in a second call.` +
-    ` 4. If the files have no such rule, or a gate is not done and you cannot do it, do not merge and do not work around the branch rule. Say why in one line.` +
+    ` 4. If the files have no such rule, a standing yes for admin merges in your instructions can permit it: only when it covers this repo and this PR, its gates are done, and the missing review is the one block (read the review threads and `+
+    `\`gh pr checks ${e.number} -R ${e.repo} --required\` first: no open thread, no missing check). Then run the command that it names, with the head commit of step 1.` +
+    ` 5. If neither permits it, or a gate is not done and you cannot do it, do not merge and do not work around the branch rule. Say why in one line.` +
     ` If a repo rule or a permission rule refuses the merge, the refusal is final: say so, do not retry and do not work around it.`
   return needs === undefined ? head : head + needs
 }
