@@ -14,6 +14,8 @@ The ticket is ready (`ticket` skill) and its test plan says where it runs. No te
 
 The user runs `/send-to-project` in a session in the repository. Cloud threads get no `~/.claude`: no skills, mods or scripts of this setup. `.claude/rules/cloud-project.md` stands in for them: claim, local test, questions, review and merge. It is the only copy; do not paste these rules into a project.
 
+The project's own rules say only what is specific to it: which tickets it takes, and the merge permission, because `cloud-project.md` lets a thread merge only when the project instructions permit it. The line for the permission: "Merge: you may merge your own pull request yourself when the conditions of `cloud-project.md`, "Review and merge", hold. Never with admin rights."
+
 A new project needs no more for the heartbeat: the context file tells it to make the hourly task "Mac heartbeat: resume local tests" when its first draft waits.
 
 Add the setup repository (and the profile repository, when there is one) to the repository list of the project: Project settings, Environment. Each new thread then loads that rule file. The typed instructions of the project only name the files to read; `claude/cloud/sync.md` says how a change in them gets into the project.
