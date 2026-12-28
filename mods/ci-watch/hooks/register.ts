@@ -1296,7 +1296,7 @@ async function greenStep($: $T, e: Entry, pr: PrView, now: number): Promise<bool
 
 /** A fix turn of the loop: counts the try, or after MAX_TRIES starts the last turn. False when the gate held it. */
 async function fixTurn($: $T, e: Entry, base: string, why: string, names?: string): Promise<boolean> {
-  // An entry from before 0.11.0 can have stopped at a lower limit: it goes on.
+  // An entry from before 0.10.0 can have stopped at a lower limit: it goes on.
   if (e.gaveUp && (e.tries ?? 0) >= MAX_TRIES) {
     $.ui.toast(`${label(e)} is ${why}; ci-watch stopped fixing it after ${MAX_TRIES} tries`)
     return true
