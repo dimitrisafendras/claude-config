@@ -90,6 +90,10 @@ Not needed: open the pull request ready, with the line `Local test: not needed`.
 
 Needed: keep the pull request a draft, with this line alone in the body: `Local test: pending`. A pass reads `Local test: passed <sha>`, a failure `Local test: failed <sha>`. A new commit after a pass voids the pass.
 
+## Staging
+
+Where the company rules or the repository ask for a staging test after a merge, do it in the user's real Chrome (Claude in Chrome), without asking first. A cloud thread can do it when the computer and its Chrome are on. Use no hidden browser, and not the built-in browser of the Claude app. Only read. A password, a second factor or a consent: ask once and wait.
+
 ## Handoff with the developer computer
 
 The pull request carries the work between the cloud and the developer computer. No thread and no session needs a message.

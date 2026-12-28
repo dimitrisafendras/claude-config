@@ -1,6 +1,6 @@
 # Verify on staging
 
-**The repository has a staging check of its own** (its `AGENTS.md` or the active profile names the command): run that command, with the steps of the test plan, and open staging in no other browser. It needs no permission for each page. Take its result as the evidence. A step that it refuses is "not checked": never work around its guard. When it says that a person must sign in, ask once. The rest of this page is for repositories without such a command.
+Test staging in the user's real Chrome, where they are signed in, and do not ask first. Use no hidden browser, and not the built-in browser of the Claude app. When Chrome is not reachable, say so and stop. Only read, unless the user gave their word for a step that changes data, publishes or sends. Never open production this way.
 
 Use a browser tab that the session controls (the steps of `start-browser`: Chrome bridge, then `tabs_context_mcp` with `createIfEmpty`, or `tabs_create_mcp`). Never reuse the user's own tabs.
 

@@ -25,7 +25,7 @@ Follow a change after the merge: deploy, verify, release.
 1. **Resolve.** `gh pr view <n> -R <repo> --json state,mergedAt,mergeCommit,body,url`. Not merged: stop, say "not merged".
 2. **Deploy run.** `gh run list -R <repo> --commit <sha> --json databaseId,name,status,conclusion,url`. Pick the staging deploy by name. None yet: check once more after a short wait, then report "no deploy run found".
 3. **Wait.** Give the run to `ci-watch` (`mcp__ci-watch__watch` with the PR, or `/ci-watch add <n>`) and end the turn: it starts a turn when the run ends. When a turn starts with no event, read the run once with `gh run view <id> -R <repo> --json status,conclusion`; still running means end the turn again. To wait for an event without `ci-watch`, use `gh event listen --resource <PR url> --timeout 30m`. On a failure stop.
-4. **Verify** (skip with `status`): build the checklist from the PR test plan, find the staging URL from the repo docs or the run, test each item in a tab the session controls. When the repository has a staging check command, use only that command. Details: `references/verify.md`.
+4. **Verify** (skip with `status`): build the checklist from the PR test plan, find the staging URL from the repo docs or the run, test each item in a tab the session controls. Details: `references/verify.md`.
 5. **Release answer.** Tags that contain the commit, release runs, GitHub Releases, and for mobile the EAS builds. Details: `references/release.md`.
 
 ## Evidence and the loop
