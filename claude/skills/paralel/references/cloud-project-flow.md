@@ -18,6 +18,8 @@ The project's own rules say only what is specific to it: which tickets it takes,
 
 A new project needs no more for the heartbeat: the context file tells it to make the hourly task "Mac heartbeat: resume local tests" when its first draft waits.
 
+The idle sweep needs one step at the setup: ask the project chat to make the hourly task "Idle sweep: no idle threads" of `cloud-project.md`, "No idle threads", and confirm its card.
+
 Add the setup repository (and the profile repository, when there is one) to the repository list of the project: Project settings, Environment. Each new thread then loads that rule file. In General, turn on "Let Claude access this project from elsewhere". The typed instructions of the project only name the files to read; `claude/cloud/sync.md` says how a change in them gets into the project.
 
 ## 3. Pickup
