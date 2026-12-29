@@ -113,6 +113,22 @@ Each project has this, a new project too. While drafts with `Local test: pending
 - No computer is linked to the project: say so one time and turn the task off. The computer still tests the drafts with its own routine.
 - A resume gives no approval: not for a push, a merge or a deletion.
 
+## No idle threads
+
+A thread is idle when it is not resolved, does not work, has no reminder and asks nothing. No thread stays like that. Before a thread ends a turn, it does the first of these that fits:
+
+1. **Work is left that needs no person:** go on. Do not end the turn.
+2. **All is done** (merged, the deploy and the staging test checked where they apply, the closing record on the ticket): resolve this thread. A run that only starts or lists work resolves itself when its report is written. A finding that is left becomes a ticket or a comment, not an open thread.
+3. **It waits for a check, a deploy or the developer computer:** set a reminder for the time when the result is likely, one hour at most. At the reminder, read the result and start at 1 again. Do not wait for a message from another thread.
+4. **It waits for the user:** ask the one question in the thread, so that the project shows it as "waiting on you".
+5. **It waits for another person:** the ticket says who and for what. Set a reminder for the next workday. After 5 workdays with no answer, ask the user: wait, or close.
+
+**The sweep.** Each project, a new one too, has the scheduled task "Idle sweep: no idle threads", once each hour. Its thread lists the idle threads and what each one needs by the list above, and reports that to the project chat, because only the chat can resolve or continue another thread. The chat does it in the same turn. Then the sweep thread resolves itself. Nothing idle: no message to the user, and resolve.
+
+- The task is missing: the next run of the project makes it.
+- To resolve deletes nothing. Do not resolve a thread with an open question, an open pull request of its own that nothing else tracks, or work that is not pushed.
+- The sweep gives no approval: not for a merge, a release, a message to other people or a deletion.
+
 ## Agents and cost
 
 - Use the smallest model that does the job, never Haiku, and Fable only when the user asks for it. Start no agent for a step of one or two tool calls.
