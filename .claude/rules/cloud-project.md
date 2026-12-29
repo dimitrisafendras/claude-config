@@ -126,6 +126,8 @@ A thread is idle when it is not resolved, does not work, has no reminder and ask
 **The sweep.** Each project, a new one too, has the scheduled task "Idle sweep: no idle threads", once each hour. Its thread lists the idle threads and what each one needs by the list above, and reports that to the project chat, because only the chat can resolve or continue another thread. The chat does it in the same turn. Then the sweep thread resolves itself. Nothing idle: no message to the user, and resolve.
 
 - The task is missing: the next run of the project makes it.
+- A recurring scheduled task starts a new thread for each run. Do not bind it to one thread: that thread stays idle between the runs. Each run reads where it stands from the board and the pull requests, then resolves its own thread. A task that is bound: make it again with the same prompt and times, check that the new one is on, then turn the old one off and resolve its thread.
+- After a thread resolves itself, send it no message: a message opens it again.
 - To resolve deletes nothing. Do not resolve a thread with an open question, an open pull request of its own that nothing else tracks, or work that is not pushed.
 - The sweep gives no approval: not for a merge, a release, a message to other people or a deletion.
 
