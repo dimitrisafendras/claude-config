@@ -17,7 +17,7 @@ Stop and ask one question when:
 - The ticket has no acceptance criteria, or two readings of the ticket give different code.
 - The change needs a secret, a payment, a new account or a data deletion.
 - A rule of the repository or of the company applies or conflicts. Name the rule.
-- The step is a production release.
+- The step is a production release, and no standing release yes of the user in the company rules covers it, or one of its conditions does not hold.
 - CI is red after 40 fix tries, or a deploy fails after 3 fix tries.
 - A reviewer asks for a change that contradicts the ticket.
 - Only an admin merge passes the branch protection, and neither the files of the repository nor a standing yes of the user in the company rules permit it.
@@ -80,7 +80,7 @@ The work is not done while a check is red or the branch has a conflict.
 - Squash and delete the branch. Pin the head (`--match-head-commit`). The pull request title is the subject, the body is empty.
 - Use admin rights only for a missing approval, and only where the project instructions and the repository rules both permit it, or where a standing yes of the user in the company rules covers the pull request.
 - A refused merge is final. Do not retry it and do not work around it: report the rule.
-- Never merge a production release. Never create a tag or a release.
+- Never merge a production release. Never create a tag or a release, except where a standing release yes of the user in the company rules covers it: then do only the steps that it names.
 
 ## Local test
 

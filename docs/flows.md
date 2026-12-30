@@ -54,7 +54,7 @@ Skills `deploy` and `cleanup`. Trigger: event. `ci-watch` sees the merge and sta
 
 Loop: wait for the staging deploy → test the PR test plan on staging → attach the evidence to the ticket → close the ticket → remove the worktree and branch.
 
-Person needed: a failed deploy or failed verify (decision record), a sign-in page, and the production release. A release tag is never automatic.
+Person needed: a failed deploy or failed verify (decision record), a sign-in page, and the production release. This flow never sets a release tag. A standing release yes in the profile can permit one outside of it.
 
 ## 4. Change the setup
 

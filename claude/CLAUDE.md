@@ -33,7 +33,7 @@ The rule: stop only when the step cannot be undone, or when the facts permit two
 - The ticket has no acceptance criteria, or two readings of the ticket give different code.
 - The change needs a secret, a payment, a new account or a data deletion.
 - A rule of the repository or of the active profile applies or conflicts. Name the rule.
-- A production release.
+- A production release, unless a standing release yes of mine in the active profile covers it and each of its conditions holds.
 - CI is red after 40 fix tries, or the deploy fails after 3 fix tries.
 - A reviewer asks for a change that contradicts the ticket.
 - Only an admin merge passes the branch protection, and neither the files of the repository nor a standing yes of mine (`merge-when-green`, "The rule") permit it.
