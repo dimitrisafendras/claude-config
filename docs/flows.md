@@ -34,9 +34,9 @@ A lane calls the tool `mcp__ops-board__lane` (`claim`, `update`, `release`): it 
 
 ## 1. Start the day
 
-Skill `start-work`. Trigger: routine `morning-prep` (time), or `/start-work`, or `/autonomy run morning-prep`.
+Skill `start-work`. Trigger: `/start-work`, by hand. The scheduled work on tickets runs in the cloud projects, not on this computer.
 
-Loop: housekeeping → inbox → one plan → start the work for each ticket that is not `blocked` and not `needs-you` → lanes (flow 2). Other routines in this flow: `project-daily` (one project), `sweep` (open PRs of the person).
+Loop: housekeeping → inbox → one plan → start the work for each ticket that is not `blocked` and not `needs-you` → lanes (flow 2). Routines in this flow: `board-watch` (the boards and the drafts that wait for a local test), `sweep` (open PRs of the person).
 
 Person needed: a row that is `needs-you`; any manual gate.
 
@@ -68,9 +68,7 @@ Person needed: the approval of a mod change. The loops open PRs for the setup; t
 
 | Loop | Flow | Trigger |
 |---|---|---|
-| `morning-prep` | Start the day | routine |
-| `project-daily` | Start the day | routine |
-| `project-morning` | Start the day | routine |
+| `board-watch` | Start the day | routine |
 | `sweep` | Start the day | routine |
 | lane loop | Do the work | event (`ci-watch`), `/autonomy run lane <ticket>` |
 | `nightly-cleanup` | After the merge | routine |

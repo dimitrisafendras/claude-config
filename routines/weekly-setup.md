@@ -34,7 +34,7 @@ Find the loops that stopped; do not repair them. Run no loop, and stamp no other
 2. Read the installed scheduled tasks, when the `scheduled-tasks` tool is there (`list_scheduled_tasks`, read only). Write one line for each task, `name<TAB>cron<TAB>prompt`, with a fourth column `off` when the task is not enabled, to `~/.claude/routines/reports/.tasks-<YYYY-MM-DD>.tsv`. Run `bash ~/.claude/routines-sync.sh check <that file>`. Each line it prints is one of:
    - `missing <name> <cron>`: the repo asks for this task and no task has this name. Needs-you line: "<name>: no scheduled task. Create it from `bash ~/.claude/routines-sync.sh list`."
    - `drifted <name> <reason>`: the task exists but its schedule or its prompt differs. Needs-you line with the reason: "<name>: <reason>. Update the task from `bash ~/.claude/routines-sync.sh list`."
-   - `paused <name>`: the task exists but is not enabled, so it does not run. Needs-you line: "<name>: the task is paused. Turn it on, or leave it when the pause is on purpose." A template rule applies: `morning-prep` is paused on purpose when a `morning-<folder>` or `daily-<folder>` task exists; then put it in the report only.
+   - `paused <name>`: the task exists but is not enabled, so it does not run. Needs-you line: "<name>: the task is paused. Turn it on, or leave it when the pause is on purpose."
    - `extra <name>`: a task that no routine file asks for. Put it in the report only.
    - `ok <name>`: nothing to say.
    If the tool is not there, or `routines-sync.sh` is not found, write "task list not checked" and the reason in the report, and go on.
@@ -45,7 +45,7 @@ Find the loops that stopped; do not repair them. Run no loop, and stamp no other
    - **late**: the last run is older than twice its period.
    - **ok**: all the others.
 5. For each loop that never ran or is late:
-   - A loop that never ran: write a needs-you line in the report: "<loop>: never ran. Register its scheduled task, or remove the routine." If step 2 said `missing` for it, one line is enough. A template (`project-daily`, `project-morning`) that never ran gets no needs-you line: it runs only when a project task uses it. Put "never ran (template)" in the table only.
+   - A loop that never ran: write a needs-you line in the report: "<loop>: never ran. Register its scheduled task, or remove the routine." If step 2 said `missing` for it, one line is enough.
    - A loop that is late: add one decision record with `bash ~/.claude/decisions.sh add --id loop-health-<loop> --question "<loop> last ran <time>, its period is <period>. Run it now?" --option "run it now with /autonomy run <loop>" --option "leave it" --default "leave it" --deadline <the next day 09:00, ISO time> --src weekly-setup`. The same id replaces an open record, so there is never a second one.
    - Do not write a record or a line for an `ok` loop.
 6. Do not mark `weekly-setup` as "never ran": this run is that loop, and it writes its stamp at the end. When it is late, write that in the section only.

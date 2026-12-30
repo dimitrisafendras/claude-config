@@ -68,6 +68,16 @@ pr_state() {
   else echo NONE; fi
 }
 
+# in_use <path>: a process has its cwd at or below the path. Do not pipe lsof into grep -q: with pipefail, grep
+# stops at the match, lsof dies on SIGPIPE, and a worktree in use looks free.
+in_use() {
+  local cwds
+  cwds=$(lsof -a -d cwd -Fn 2>/dev/null) || true
+  printf '%s\n' "$cwds" | P="n$1" awk '$0 == ENVIRON["P"] || index($0, ENVIRON["P"] "/") == 1 {f=1} END {exit !f}'
+}
+# open_pr_head <commit>: the commit is the head of an open PR. A detached worktree has no branch name to look for.
+open_pr_head() { awk -F'\t' -v h="$1" '$2=="OPEN" && $3==h {f=1} END {exit !f}' "$PRMAP"; }
+
 removed=0; kept=0
 while IFS=$'\t' read -r path branch; do
   [ "$path" = "$MAIN" ] && continue
@@ -85,7 +95,7 @@ while IFS=$'\t' read -r path branch; do
   if [ -z "$reason" ] && [ -d "$path/.worktree-env" ]; then
     reason="per-worktree environment (.worktree-env): tear it down with the repo's own reset first"
   fi
-  if [ -z "$reason" ] && lsof -a -d cwd -Fn 2>/dev/null | grep -q "^n$path\(/\|$\)"; then
+  if [ -z "$reason" ] && in_use "$path"; then
     reason="a process is running inside it"
   fi
   if [ -z "$reason" ] && [ -n "$(git -C "$path" status --porcelain 2>/dev/null)" ]; then
@@ -103,6 +113,7 @@ while IFS=$'\t' read -r path branch; do
   if [ -z "$reason" ]; then
     if [ "$branch" = "(detached)" ]; then
       state=DETACHED
+      open_pr_head "$(git -C "$path" rev-parse HEAD)" && reason="PR open"
     else
       state=$(pr_state "$short")
       [ "$state" = OPEN ] && reason="PR open"
