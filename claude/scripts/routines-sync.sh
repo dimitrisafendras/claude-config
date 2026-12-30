@@ -6,15 +6,12 @@
 #                                      name<TAB>cron<TAB>prompt
 #                                      The prompt is always the one line "Read ~/.claude/routines/<name>.md and do exactly what it says."
 #                                      A routine with two times gives two tasks: <name> and <name>-2.
-#                                      A template (project-daily, project-morning) gives no task: one task for each project
-#                                      uses it (routines/README.md, "One routine per project").
 #   routines-sync.sh check <file>      compare the tasks in <file> with the list. <file> has one task for each line:
 #                                      name[<TAB>cron[<TAB>prompt[<TAB>off]]]   (what list_scheduled_tasks returns; cron and prompt may be
 #                                      left out; the fourth column is "off" for a task that is not enabled)
 #                                      Prints "ok", "missing", "drifted", "paused" or "extra" with the name, and the reason for
 #                                      "drifted" and "extra". A paused task does not run, but a person can pause one on purpose,
 #                                      so "paused" does not change the exit code.
-#                                      A task of a project (daily-<folder>, morning-<folder>) is not "extra".
 #                                      Exit 0 when no task is missing or drifted, else 1.
 # ROUTINES_DIR replaces the routines folder (default: routines/ of the repo that holds this script, else ~/.claude/routines).
 set -uo pipefail
@@ -42,7 +39,6 @@ esac
 ROUTINES_DIR="$dir" SYNC_CMD="$cmd" SYNC_FILE="$file" python3 -X utf8 -I - <<'PY_END'
 import os, re, sys, glob
 d = os.environ['ROUTINES_DIR']; cmd = os.environ['SYNC_CMD']; f = os.environ['SYNC_FILE']
-TEMPLATES = ('project-daily', 'project-morning')
 def one_line(name): return 'Read ~/.claude/routines/%s.md and do exactly what it says.' % name
 def schedules(path):
     # The frontmatter line "schedule: "<cron>"   # comment" or "schedule: ["<cron>", "<cron>"]   # comment".
@@ -54,7 +50,7 @@ def schedules(path):
 want = []   # (name, cron, prompt)
 for p in sorted(glob.glob(os.path.join(d, '*.md'))):
     n = os.path.basename(p)[:-3]
-    if n == 'README' or n in TEMPLATES: continue
+    if n == 'README': continue
     s = schedules(p)
     if not s:
         sys.stderr.write('routines-sync: %s has no schedule in its frontmatter; skipped\n' % n); continue
@@ -83,7 +79,7 @@ for n, cron, pr in want:
     elif not why: print('ok\t%s' % n)
 names = {n for n, _, _ in want}
 for n in sorted(have):
-    if n in names or n.startswith(('daily-', 'morning-')): continue
+    if n in names: continue
     print('extra\t%s\tno routine file of this name' % n)
 sys.exit(bad)
 PY_END

@@ -1,6 +1,6 @@
 ---
 name: autonomy
-description: Control the autonomy loops. Show their state, stop all loops with the kill switch, start them again, or run one loop once by hand (the manual trigger). Use for "/autonomy", "autonomy status", "autonomy off", "autonomy on", "stop all loops", "kill switch", "pause the automation", "run morning-prep now", "run the lane loop for a ticket", "trigger a loop".
+description: Control the autonomy loops. Show their state, stop all loops with the kill switch, start them again, or run one loop once by hand (the manual trigger). Use for "/autonomy", "autonomy status", "autonomy off", "autonomy on", "stop all loops", "kill switch", "pause the automation", "run board-watch now", "run the lane loop for a ticket", "trigger a loop".
 argument-hint: "status | off [reason] | on | run <loop> | run lane <ticket>"
 model: sonnet
 effort: low
@@ -20,7 +20,7 @@ The loops run flows with no person in them. This skill shows them, stops them an
 
 ## Manual trigger
 
-Loops: `morning-prep`, `project-daily`, `sweep`, `config-loop`, `weekly-setup`, `nightly-cleanup`, `repo-sync`.
+Loops: `board-watch`, `sweep`, `config-loop`, `weekly-setup`, `nightly-cleanup`, `repo-sync`.
 
 1. Run `bash ~/.claude/autonomy.sh run <loop>`. The script checks the kill switch, writes the stamp and prints the prompt of the loop.
 2. If the script refuses (kill switch on, unknown loop), say why and stop. Do not work around it.

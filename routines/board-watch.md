@@ -5,7 +5,7 @@ schedule: "0 10,14,18 * * 1-5"   # 10:00, 14:00 and 18:00, Monday to Friday, loc
 skills: [start-work, paralel, ticket]
 ---
 
-You run alone. Nobody watches. The morning run is `morning-prep`; this run keeps the boards moving after it.
+You run alone. Nobody watches. The cloud projects do the tickets; this run keeps the boards current and tests the drafts that wait for this computer.
 
 Hard rules:
 - Limits: at most 60 tool calls and 30 minutes, not counting the lanes that you start. At a limit, write the report and stop.

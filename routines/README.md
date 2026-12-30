@@ -19,7 +19,7 @@ Nobody answers a prompt in a scheduled run, so a prompt stalls the run. In the d
 
 The sign of a stalled run: the task's Runs pane shows the run as "stopped", the loop has no stamp in `autonomy.sh status` ("never", or an old time), and no report file exists. The usual cause is a task in the permission mode "Default" with no folder: it runs in a folder that the app made, so its first `bash ~/.claude/...` call asks, and waits until the app stops the run. A task that a session in Auto mode creates is saved in Auto mode. A task made in another mode needs **Edit** on its page: only a person can change the mode and the folder of a task.
 
-`weekly-setup` (part 1, loop health) reports each task that is missing, drifted, paused or stalled, one time each week. `/start-work` does the task check each morning (its stage 1, step 3), so a task that is gone is found on the same day.
+`weekly-setup` (part 1, loop health) reports each task that is missing, drifted, paused or stalled, one time each week. `/start-work` does the same task check (its stage 1, step 3).
 
 Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read only from `~/.claude/settings.json` or `--settings`, so it would also deny the prompts of your own sessions. A routine that runs with `claude -p` can use `--permission-prompts none` instead.
 
@@ -27,37 +27,21 @@ Do not set `permissions.denyInsteadOfPrompting` for this. The setting is read on
 |---|---|---|---|
 | `nightly-cleanup` | 02:30 every day | `cleanup` | Removes dead worktrees and archives finished sessions. Takes the default of a reversible decision record at its deadline, but leaves a record open when the default is work for a person; never resolves an irreversible one |
 | `config-loop` | 03:00 on Thursday | `setup-audit`, `merge-when-green` | In the main checkout, only when it is clean and on `main`: pulls, `./install.sh --mods`, `./install.sh --check`, `setup-audit` read-only; sends the safe fixes as one PR on `config/nightly` that merges on green. Else it only reports the state |
-| `morning-prep` | 07:30 Monday to Friday | `start-work` (stages 1 and 2), `paralel` | Housekeeping and inbox; writes the day document to the Work Monitor; then starts the ready tickets (not blocked, not needs-you, not waiting for a person) with `/paralel`, up to the memory room |
 | `board-watch` | 10:00, 14:00 and 18:00, Monday to Friday | `start-work`, `paralel`, `ticket` | Reads the boards, moves merged tickets to done, tests the cloud drafts, starts the tickets of projects with no cloud project; writes a decision record for a ticket with no acceptance criteria |
 | `sweep` | 12:00 every day | `pr-sweep`, `merge-when-green` | `pr-sweep` with fixes: updates PRs that are behind, repairs conflicts and red CI (40 tries at most per PR); hands the ready PRs to ci-watch to merge on green; writes a decision record for each other PR |
 | `weekly-setup` | 09:15 every Monday | `autonomy`, `setup-audit` | The weekly care of this setup, five parts in one run and one report: (1) loop health: loops that never ran or are late, and scheduled tasks that are missing, paused, stalled or differ from the repo (`routines-sync.sh check`); (2) memory review: memories that are stale, duplicate, contradictory or that belong in the setup; (3) `setup-audit`, read-only; (4) republishes the Setup Map artifact, core only (URL in `docs/setup-map-url`); (5) the Claude releases digest: updates the three `docs/claude-releases*.md` files, republishes its artifact and opens one PR on `docs/claude-releases`. Repairs nothing and never merges |
 | `repo-sync` | 19:00 every day | none | Brings this computer in line with the repo, only when the checkouts are clean and on `main`: pulls, then `./install.sh` (the repo wins; a backup of the settings first) and `--mods` when a commit changed; reports the desktop app differences. Never writes to the repo. `/sync-prefs` sends local preferences to the repo, by hand |
-| `project-morning` (template) | set per project | `start-work` (stages 1 and 2, one project), the project dispatcher | Prepares the day of one project, then starts its ready tickets up to the memory room |
-| `project-daily` (template) | set per project | `start-work` (stages 1 and 2, one project) | Housekeeping and inbox of one project; writes the day document `<date>_<folder>`; starts no work |
 
-Monday has two routines in the first half of the day before `sweep` at 12:00: `morning-prep` 07:30 and `weekly-setup` 09:15. `weekly-setup` replaces five Monday routines (setup audit, releases digest, loop health, setup map, memory review). One run after the other needs less memory and fewer turns of the day (1000 automatic turns, `memory-governor`), and each part can use the result of the part before. A limit or a failure ends one part, not the run, and each part writes its section of the report at once.
+There is no morning routine: the cloud projects start the tickets on their own schedule, and `/start-work` does the housekeeping and the inbox when you want them. `weekly-setup` replaces five Monday routines (setup audit, releases digest, loop health, setup map, memory review). One run after the other needs less memory and fewer turns of the day (1000 automatic turns, `memory-governor`), and each part can use the result of the part before. A limit or a failure ends one part, not the run, and each part writes its section of the report at once.
 
 ## Create the scheduled tasks
 
 Only the scheduled-tasks tool of the desktop app can create a task. `claude/scripts/routines-sync.sh` creates nothing: it says what must exist. One time, and again after a routine is added or its schedule changes:
 
-1. Run `bash ~/.claude/routines-sync.sh list`. Each line is `name<TAB>cron<TAB>prompt`. A routine with two times gives two lines, `<name>` and `<name>-2`. The templates (`project-daily`, `project-morning`) give none: they need one task for each project (next section).
+1. Run `bash ~/.claude/routines-sync.sh list`. Each line is `name<TAB>cron<TAB>prompt`. A routine with two times gives two lines, `<name>` and `<name>-2`.
 2. For each line, create one scheduled task with the `scheduled-tasks` tool (`create_scheduled_task`): the name, the cron line, and the prompt exactly as printed. Do not paste the routine text into the task.
 3. Press **Run now** once for each task and choose "always allow" for the prompts that it needs (see "Permission prompts in a run").
 4. Check: write the installed tasks to a file, one line each, `name<TAB>cron<TAB>prompt` (what `list_scheduled_tasks` returns), and run `bash ~/.claude/routines-sync.sh check <file>`. Add a fourth column `off` for a task that is not enabled. It prints `ok`, `missing`, `drifted`, `paused` or `extra` for each task and exits 1 when a task is missing or drifted. The `weekly-setup` routine does the same check every Monday and puts each missing or drifted task in its report.
-
-## One routine per project
-
-`project-daily.md` is a template, not a task. To add a daily routine for a project:
-
-1. Make sure the project is a line of `bash ~/.claude/list-projects.sh`.
-2. Tie the project's extra sources to it: add the line `Project: <folder>` to each of its files in `start-work.d/`.
-3. Create one scheduled task with the id `daily-<folder>`. Its prompt says: read `routines/project-daily.md` from the main checkout of this repo, follow it, and PROJECT is `<folder>`. Give it its own cron line.
-4. In the morning, `/start-work <folder>` uses the prepared day document and goes to the plan.
-
-`morning-prep` does the same for all projects in one run. Use one or the other for a project, not the two.
-
-To make the loop start work too, use `project-morning.md` in step 3 and name the task `morning-<folder>`. Turn off `daily-<folder>` for that project.
 
 ## Kill switch and manual run
 

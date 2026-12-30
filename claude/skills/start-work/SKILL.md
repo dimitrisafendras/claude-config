@@ -79,7 +79,7 @@ Group the dispatchable rows into **lanes**: one lane per (repo, surface) pair th
   - **Lanes start without a click.** Never propose a lane as a card. The app starts a session only in a turn that the user's own message started, so do the plan in the foreground, not in a background agent. When `start_session` is refused, also for a queued lane, run the lane at once as a background agent (`references/lanes.md`, "Coordinate").
   - Not more sessions than the memory budget allows. Queue the other lanes and start each when one ends.
 
-Then start the heartbeat (`references/lanes.md`) and set `phase: "running"`. Each lane then runs the lane loop of `paralel` with no person in it (`paralel/references/lane-loop.md`). The `morning-prep` routine runs this day loop each morning.
+Then start the heartbeat (`references/lanes.md`) and set `phase: "running"`. Each lane then runs the lane loop of `paralel` with no person in it (`paralel/references/lane-loop.md`).
 
 ## Work Monitor
 
