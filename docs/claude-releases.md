@@ -2,9 +2,9 @@
 
 The big new features that Anthropic released for Claude, and the changes that affect the daily workflow of this setup (skills, mods, routines, worktrees, the PR flow). Each item has what it does, why it helps this setup, and a link to the source. Months are newest first.
 
-Covered to: 2026-12-24
+Covered to: 2026-12-28
 Covered from: 2026-05-24
-Last update: 2026-12-24 (Opus 5.6 and Sonnet 5.6, skills from MCP servers, the mods API)
+Last update: 2026-12-28 (no new items; v2.1.358 is still the newest version)
 
 Sources: the Claude Code [CHANGELOG.md](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) with the [release dates](https://github.com/anthropics/claude-code/releases), the [Claude Code docs](https://code.claude.com/docs/llms.txt), the [Anthropic newsroom](https://www.anthropic.com/news) and the [Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview). The routine `routines/weekly-setup.md` adds new items every Monday. Small changes, bug fixes, settings tweaks, older models, API-only, gateway, self-hosted runner and admin-only items are not in this digest.
 
