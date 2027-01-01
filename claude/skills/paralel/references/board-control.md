@@ -6,9 +6,9 @@ The user starts, steers and reads the work on the ticket. No session needs a mes
 
 | To | On the ticket |
 |---|---|
-| Start the work | Set the ready state of the board's source file (a status or the tag `ready`) |
+| Start the work | Move the ticket to the ready status of the board (`to do`) |
 | Answer a question | Write a comment that starts with `answer:`, for example `answer: a` or `answer: use the old layout` |
-| Stop the work | Remove the ready mark, or write a comment that starts with `stop:` |
+| Stop the work | Move it back to `backlog`, or write a comment that starts with `stop:` |
 | See the state | The status, and the last comment |
 
 ## What the loops and lanes do

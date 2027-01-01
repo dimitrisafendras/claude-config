@@ -27,7 +27,7 @@ One thread for each ticket, with no limit on how many threads run at a time: the
 
 ## Ready tickets
 
-A ticket is ready when you can finish it with only the ticket and the repository: each acceptance criterion can pass or fail, it fits one pull request, it has no open question, and its blockers are dependencies on the board. A ticket that is not ready: do not start it, comment what is missing. Do not start a ticket with an open "waiting on" dependency, or one that says it waits for a decision, an approval or other work that is not done. Never add the ready mark yourself.
+A ticket in the status `to do` is ready: work it. No tag and no other mark is necessary. A thin description is not a reason to skip it: when a missing fact permits two different results, ask the one question on the ticket ("Decide or stop"). A ticket in `backlog` is not ready. Do not start a ticket with an open "waiting on" dependency, or one that says it waits for a decision, an approval or other work that is not done. A company rule may name another ready state for a board that has no `to do`. Never move a ticket to `to do` yourself.
 
 ## The ticket on the board
 

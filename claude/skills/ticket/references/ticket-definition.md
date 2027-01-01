@@ -4,15 +4,15 @@ The one definition. `ticket` writes to it, the dispatcher and the loops read it,
 
 ## Ready
 
-A ticket is ready when an agent with only the ticket and the repository can finish it:
+A ticket in the status `to do` is ready, and the loops work it. No tag and no other mark is necessary. Not ready stays in `backlog`.
+
+Write a ticket so that an agent with only the ticket and the repository can finish it:
 
 - Each acceptance criterion can pass or fail. "Works well" cannot.
 - Two agents that read it write the same behaviour.
 - It fits one pull request. A larger one is an epic.
 - It has no open question and no empty part.
 - Its blockers are dependencies on the board, not text.
-
-Ready is the status `to do`. Not ready stays in `backlog`.
 
 ## Task
 
