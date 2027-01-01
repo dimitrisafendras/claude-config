@@ -18,4 +18,4 @@ On a personal board the tickets often have no assignee, so the plan has zero dis
 
 ## Ready tickets
 
-A ticket with no acceptance criteria, or with two readings, goes to "needs you": say what is missing, and offer the text with `/ticket check <id>`. What a source file gives, for any board, is in the `ticket` skill (`../ticket/references/board.md`).
+A ticket in the ready status of its board (`to do`) is ready. With no acceptance criteria, or with two readings, it goes to "needs you": say what is missing, and offer the text with `/ticket check <id>`. What a source file gives, for any board, is in the `ticket` skill (`../ticket/references/board.md`).
